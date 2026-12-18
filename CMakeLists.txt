@@ -6,14 +6,20 @@ if(APPLE)
   set(CMAKE_OSX_DEPLOYMENT_TARGET "10.13" CACHE STRING "" FORCE)
 endif()
 
-project(LMix VERSION 1.1.2)
+project(LMix VERSION 1.1.4)
 
-include(FetchContent)
-FetchContent_Declare(JUCE
-  GIT_REPOSITORY https://github.com/juce-framework/JUCE.git
-  GIT_TAG 8.0.15
-  GIT_SHALLOW ON)
-FetchContent_MakeAvailable(JUCE)
+# JUCE 8.0.15 : dossier JUCE fourni à côté de ce fichier (compilation locale, sans Internet),
+# sinon téléchargement automatique depuis GitHub
+if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/JUCE/CMakeLists.txt")
+  add_subdirectory(JUCE)
+else()
+  include(FetchContent)
+  FetchContent_Declare(JUCE
+    GIT_REPOSITORY https://github.com/juce-framework/JUCE.git
+    GIT_TAG 8.0.15
+    GIT_SHALLOW ON)
+  FetchContent_MakeAvailable(JUCE)
+endif()
 
 juce_add_binary_data(LmixAssets SOURCES
   logo/NineHandsLogoWhite.svg
