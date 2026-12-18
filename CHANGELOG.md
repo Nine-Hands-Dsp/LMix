@@ -1,7 +1,7 @@
 # LMix - historique des modifications
 
 ## 1.1.4 (18 déc. 2026)
-- Demande : « applique toutes tes recommandations » (comparatif GitHub / NAS du 18 déc.) : fusion de la version GitHub et de la version du NAS.
+- Fusion de la version GitHub et de la version du NAS.
 - Repris de GitHub : menu Plugin size > Default size (taille des nouvelles fenêtres), ligne d'état sans scintillement.
 - Repris du NAS : vu-mètres sans scintillement (dernière valeur gardée entre deux paquets audio de REAPER), nom du preset affiché tout de suite au changement de preset, taille de fenêtre gardée pour la session seulement, compilation locale sans git (JUCE local ou archive zip).
 
