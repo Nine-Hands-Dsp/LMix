@@ -1,0 +1,25 @@
+LMix 1.1.0 (NINE HANDS | DSP) - compilation locale
+====================================================
+
+Contenu
+- Sources du plugin (PluginProcessor, PluginEditor, LimiterDsp.h, menus, polices, logo)
+- JUCE 8.0.15 (dossier JUCE) : aucune connexion Internet ni GitHub nécessaire
+- build_windows.bat / build_macos.sh : compilation en un clic
+
+Windows
+1. Prérequis : Visual Studio 2022 ou "Build Tools for Visual Studio 2022"
+   (charge de travail "Développement Desktop en C++") et CMake 3.22 ou plus.
+2. Double-cliquer sur build_windows.bat (ou le lancer avec un dossier en argument
+   pour y copier le plugin : build_windows.bat "C:\Program Files\Common Files\VST3").
+3. Résultat : build\Lmix_artefacts\Release\VST3\LMix.vst3
+
+Avec NineHands Compilateur : pointer l'outil sur ce dossier (celui qui contient
+CMakeLists.txt). Cible CMake : Lmix_VST3, configuration Release.
+
+macOS
+  ./build_macos.sh  (Xcode + CMake), copie dans ~/Library/Audio/Plug-Ins/VST3.
+
+Dans Reaper : Options > Preferences > Plug-ins > VST > Re-scan.
+Le plugin apparaît sous le nom "LMix (NINE HANDS | DSP)".
+
+Notice : docs/LMix_Notice_FR_v1.1.0.pdf
