@@ -4,6 +4,7 @@
 #include <array>
 #include <atomic>
 #include "LimiterDsp.h"
+#include "NineHandsSize.h"
 
 //==============================================================================
 //  LMix (NINE HANDS | DSP) : limiteur de mastering true peak
@@ -71,7 +72,7 @@ public:
     std::atomic<int> latencyNow { 0 };
 
     //------------------------------------------------------------------ réglages de l'interface (enregistrés avec le projet)
-    std::atomic<int> uiSizeIdx { -1 };       // -1 = taille par défaut (60 %)
+    NineHandsSize::OwnSize ownSize;          // taille choisie pour cette fenêtre, enregistrée avec le projet
     std::atomic<int> glowIdx { 2 };          // 25 / 50 / 75 / 100 %
     std::atomic<int> historyIdx { 1 };       // 3 / 6 / 12 s
     std::atomic<int> targetIdx { 0 };        // cible de sonie
