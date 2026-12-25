@@ -128,8 +128,8 @@ namespace nhrack
     {
         g.setColour (Colour (0xeb090b0f).withMultipliedAlpha (alpha));
         g.fillRoundedRectangle (r, r.getHeight() * 0.5f);
-        g.setColour (c.withAlpha (0.55f * alpha));
-        g.drawRoundedRectangle (r.reduced (0.5f), r.getHeight() * 0.5f, 1.0f);
+        g.setColour (c.withAlpha (0.16f * alpha));                        // teinte de la couleur du module, sans cadre
+        g.fillRoundedRectangle (r, r.getHeight() * 0.5f);
         g.setColour (Colours::white.withAlpha (alpha));
         g.setFont (f);
         g.drawText (text, r, Justification::centred, false);

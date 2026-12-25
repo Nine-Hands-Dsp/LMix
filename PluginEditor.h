@@ -86,6 +86,7 @@ namespace LmixUi
         int ringPos = 0;
         bool frozen = false;
         int dragXo = -1, hoverXo = -1;
+        bool dragGain = false, hoverGain = false; float gainStart = 0.0f;   // glisser dans l'historique = GAIN
         Rectangle<float> chip (int i) const;
         Rectangle<float> histArea() const;
         Rectangle<float> bandArea() const;
@@ -107,6 +108,7 @@ namespace LmixUi
         Rectangle<float> targetRect() const;
         Rectangle<float> loudRect() const;
         Rectangle<float> grRect() const;
+        Rectangle<float> matchRect() const;
         double integrated = -200, lra = 0;
     private:
         LmixEditor& ed;
@@ -130,6 +132,12 @@ public:
     void mouseDown (const juce::MouseEvent&) override;
     void mouseMove (const juce::MouseEvent&) override;
     void parentHierarchyChanged() override;
+    bool keyPressed (const juce::KeyPress&) override;
+    void doUndo();
+    void doRedo();
+    void doAB();
+    void matchToTarget();
+    void editValue (LmixUi::Knob& k);              // saisie d'une valeur au clavier
     void visibilityChanged() override;
 
     LmixProcessor& proc;
@@ -142,7 +150,7 @@ public:
 
     void showStatus (const juce::String& s);
     void showMainMenu();
-    void showParamMidiMenu (juce::RangedAudioParameter* p, const juce::String& title);
+    void showParamMidiMenu (juce::RangedAudioParameter* p, const juce::String& title, LmixUi::Knob* knob = nullptr);
     void showReleaseMenu();
     void showOsMenu();
     void showDitherMenu();
@@ -183,10 +191,12 @@ private:
     float statusAlpha = 0.0f;
     juce::Rectangle<float> pill() const, pillPrev() const, pillNext() const, powerRect() const;
     juce::Rectangle<float> styleChip (int i) const, outChip (int i) const, autoChip() const;
+    juce::Rectangle<float> undoRect() const, redoRect() const, abRect (int i) const;
+    std::unique_ptr<juce::TextEditor> valueEd;
     int hoverZone = 0;
     std::vector<float> lastVals;
     float powerGlow = 1.0f;
-    int lastGlow = -1, lastLatency = -1;
+    int lastGlow = -1, lastLatency = -1, lastUr = -1;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (LmixEditor)
 };

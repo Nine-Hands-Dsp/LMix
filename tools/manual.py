@@ -34,8 +34,9 @@ src = shot("lmix_overview.png")
 k = src.width / 960.0                                  # repère de l'interface : 960 x 540 unités (taille 60 %)
 
 # ---------- capture annotée ----------
-marks = [(1, 352, 23), (2, 722, 23), (3, 917, 41), (4, 60, 90), (5, 600, 66), (6, 18, 322), (7, 764, 80), (8, 932, 56),
-         (9, 945, 251), (10, 790, 300), (11, 40, 400), (12, 186, 397), (13, 190, 432), (14, 262, 500), (15, 812, 405), (16, 771, 486)]
+marks = [(1, 352, 23), (2, 766, 23), (3, 917, 41), (4, 60, 90), (5, 600, 66), (6, 18, 322), (7, 764, 80), (8, 932, 56),
+         (9, 945, 251), (10, 790, 300), (11, 40, 400), (12, 186, 397), (13, 190, 432), (14, 262, 500), (15, 812, 405), (16, 771, 486),
+         (17, 629, 41), (18, 682, 41)]
 ann = src.copy(); dr = ImageDraw.Draw(ann)
 fnt = ImageFont.truetype(os.path.join(FONTS, "Poppins-Bold.ttf"), 22)
 for n, x, y in marks:
@@ -106,12 +107,13 @@ f = [NextPageTemplate("p"), Spacer(1, 1), PageBreak()]
 # ---------- 1. Présentation ----------
 f.append(P("1. Présentation", "h1"))
 f += [P("<b>LMix</b> est un limiteur de mastering. Il monte le niveau d'un mix et garantit qu'aucune crête ne dépasse le plafond choisi, y compris les crêtes « entre les échantillons » (true peak) que mesurent les plateformes de streaming."),
-      P("Il a été conçu après l'étude des limiteurs de référence, en logiciel comme en matériel. LMix reprend leurs idées les plus efficaces dans un moteur écrit entièrement pour lui :")]
-f += bullets(["<b> Pro-L 2</b> : deux étages de limitation (un rapide pour les transitoires, un plus lent pour le corps), styles, liaison stéréo séparée, true peak et suréchantillonnage.",
-              "<b>Waves L2 / L3</b> : relâchement qui s'adapte à la musique (ARC) et limiteur multibande qui répartit la réduction entre les bandes.",
-              "<b> (Maximizer IRC)</b> : relâchement intelligent, accentuation des transitoires, écrêtage doux avant le limiteur.",
-              "<b>Weiss DS1-MK3 / MM-1, Sonnox Oxford</b> : fonction <i>Enhance</i> qui ramène les détails faibles vers l'avant."])
-f.append(P("Ce n'est la copie d'aucun d'entre eux : LMix réunit ces principes, et sa garantie de plafond est vérifiée par mesure (section 4)."))
+      P("Son moteur, écrit entièrement pour lui, réunit les principes des meilleurs limiteurs de studio :")]
+f += bullets(["deux étages de limitation (un rapide pour les transitoires, un plus lent pour le corps), huit styles, liaison stéréo séparée, true peak et suréchantillonnage jusqu'à 32x ;",
+              "relâchement qui s'adapte à la musique et mode multibande qui répartit la réduction entre les bandes ;",
+              "accentuation des transitoires et écrêtage doux avant le limiteur ;",
+              "fonction <i>Enhance</i> qui ramène les détails faibles vers l'avant ;",
+              "écoute à sonie égale (UNITY), écoute de ce qui est retiré (DELTA), réglage automatique vers une cible de sonie (MATCH), comparaison A / B, annuler / rétablir."])
+f.append(P("Sa garantie de plafond est vérifiée par mesure (section 4)."))
 
 # ---------- 2. Installation ----------
 f.append(P("2. Installation", "h1"))
@@ -120,7 +122,7 @@ f.append(P("Téléchargez <b>LMix-VST3-Windows.zip</b>, décompressez-le et copi
 f.append(P("macOS", "h2"))
 f.append(P("Téléchargez <b>LMix-VST3-macOS.zip</b>, décompressez-le et copiez <b>LMix.vst3</b> dans <b>~/Library/Audio/Plug-Ins/VST3</b> (binaire universel Apple Silicon et Intel). Le plugin est signé ad hoc : au premier lancement, autorisez-le si besoin dans Réglages Système &gt; Confidentialité et sécurité."))
 f.append(P("Dans Reaper", "h2"))
-f.append(P("Options &gt; Preferences &gt; Plug-ins &gt; VST : <b>Re-scan</b>. LMix apparaît sous le nom <b>LMix (NINE HANDS | DSP)</b>. Placez-le <b>en dernier</b> sur la piste de mastering (ou le bus master). Il accepte une piste mono ou stéréo et annonce sa latence au DAW, qui la compense."))
+f.append(P("Options &gt; Preferences &gt; Plug-ins &gt; VST : <b>Re-scan</b>. LMix apparaît sous le nom <b>LMix (Nine Hands DSP)</b>, dans le dossier Nine Hands DSP. Placez-le <b>en dernier</b> sur la piste de mastering (ou le bus master). Il accepte une piste mono ou stéréo et annonce sa latence au DAW, qui la compense."))
 f.append(PageBreak())
 
 # ---------- 3. Vue d'ensemble ----------
@@ -135,14 +137,16 @@ ov = [["N°", "Élément", "Rôle"],
       ["6", "Légende", "Rappel du plafond et des couleurs."],
       ["7", "IN / OUT", "Crêtes avant et après le limiteur, avec maintien ; trait rouge : plafond (section 8)."],
       ["8", "LOUDNESS", "Sonie intégrée, court terme, momentanée, LRA, true peak, PLR. Un clic remet ces mesures à zéro."],
-      ["9", "TARGET", "Cible de sonie (Spotify, Apple Music, YouTube…), Match gain to target."],
+      ["9", "Cible et MATCH", "Cible de sonie (Spotify, Apple Music, YouTube…) ; MATCH règle le GAIN pour l'atteindre (section 8)."],
       ["10", "GAIN REDUCTION", "Historique court de la réduction de gain et son maximum. Un clic remet le maximum à zéro."],
       ["11", "GAIN", "Gain d'entrée : ce qui pousse le signal dans le limiteur (section 5)."],
       ["12", "STYLE", "8 caractères de limitation ; la description du style choisi s'affiche à droite."],
       ["13", "Réglages fins", "ATTACK, RELEASE, LOOKAHEAD, LINK TRANS., LINK REL., TRANSIENT, ENHANCE, CLIP (section 5)."],
       ["14", "AUTO", "Relâchement adaptatif (allumé par défaut)."],
       ["15", "CEILING", "Plafond de sortie, en dBTP (true peak) ou dBFS."],
-      ["16", "Boutons de sortie", "TRUE PEAK, OS (suréchantillonnage), UNITY, DELTA, DITHER, MULTIBAND (section 6)."]]
+      ["16", "Boutons de sortie", "TRUE PEAK, OS (suréchantillonnage), UNITY, DELTA, DITHER, MULTIBAND (section 6)."],
+      ["17", "Annuler / rétablir", "Revient sur les derniers réglages faits à la main (aussi Ctrl+Z / Ctrl+Y, section 10)."],
+      ["18", "A / B", "Deux mémoires de réglages à comparer (section 10)."]]
 f.append(table(ov, [9 * mm, 36 * mm, W - 45 * mm]))
 f.append(PageBreak())
 
@@ -154,8 +158,8 @@ f.append(table([["Étage", "Rôle"],
                 ["Filtre DC", "Retire une éventuelle composante continue (passe-haut 5 Hz). Actif par défaut, clic droit &gt; DC offset filter."],
                 ["ENHANCE", "Compression vers le haut des passages faibles (si ENHANCE &gt; 0)."],
                 ["MULTIBAND", "4 bandes à reconstruction parfaite, la bande dominante prend la part tenue de la réduction (si MULTIBAND est allumé, section 7)."],
-                ["CLIP", "Écrêteur doux dans son propre étage suréchantillonné : il arrondit seulement les crêtes courtes, puis le signal est refiltré pour que le limiteur voie un signal propre."],
-                ["Suréchantillonnage", "1x à 32x (bouton OS) : le limiteur travaille à une fréquence plus élevée, donc avec moins de repliement et des crêtes plus fidèles."],
+                ["CLIP", "Écrêteur doux dans son propre étage suréchantillonné : il arrondit seulement les crêtes courtes, puis le signal est refiltré pour que le limiteur voie un signal propre. Quand il n'agit pas (CLIP à 0 avec un style sans écrêtage), l'étage est remplacé par un simple retard : moins de calcul et un signal encore plus propre."],
+                ["Suréchantillonnage", "OFF à 32x (bouton OS) : le limiteur travaille à une fréquence plus élevée, donc avec moins de repliement et des crêtes plus fidèles."],
                 ["Limiteur principal", "Deux enveloppes + avance + maintien calé sur le grave (ci-dessous)."],
                 ["Sécurité true peak", "Dernier contrôle, au taux d'origine : garantit le plafond, crêtes entre échantillons comprises."],
                 ["Écoute, dither", "UNITY, DELTA, puis dither en toute fin de chaîne."]],
@@ -169,7 +173,7 @@ f.append(P("Relâchement adaptatif (AUTO)", "h2"))
 f.append(P("LMix mesure en continu le facteur de crête du signal (écart entre les crêtes et le niveau moyen sur 300 ms). Musique dense, peu de crêtes qui dépassent : le relâchement s'allonge (jusqu'à 3 fois), pour éviter le pompage. Transitoires isolées sur un fond calme : il raccourcit (jusqu'à 0,35 fois), pour que le son remonte tout de suite après l'impact."))
 f.append(P("Plafond garanti", "h2"))
 f.append(P("Construction mathématique : le gain appliqué à chaque échantillon ne dépasse jamais le gain requis par ses voisins. L'étage de sécurité final mesure les crêtes entre les échantillons de deux façons : avec le filtre officiel de la norme <b>ITU-R BS.1770-4</b> (celui des vumètres des plateformes) et avec un interpolateur 8x plus fin, puis il garde la plus haute des deux."))
-f.append(P("Vérification sur une musique de test poussée de +14 dB, plafond −1,0 dBTP, 1x / 4x / 8x / 32x, styles Transparent, Punch (multibande), Loud, Modern et Aggressive : crête mesurée −1,000 dBTP dans tous les cas, avec les deux méthodes de mesure. Sur un signal sans réduction, le traitement est transparent (écart de gain 0,002 dB).", "small"))
+f.append(P("Vérification sur une musique de test poussée de +14 dB, plafond −1,0 dBTP, OFF / 4X / 8X / 32X, styles Transparent, Punch (multibande), Loud, Modern et Aggressive : crête mesurée à −1,000 dBTP au plus dans tous les cas, avec les deux méthodes de mesure. Sur un signal sans réduction, le traitement est transparent (écart de gain 0,002 dB).", "small"))
 f.append(P("Distorsion mesurée", "h2"))
 f.append(P("THD+N (harmoniques + bruit, de 20 Hz à 20 kHz) sur un sinus tenu 6 dB au-dessus du plafond, suréchantillonnage 4x :"))
 f.append(table([["Style", "40 Hz", "100 Hz", "1 kHz"],
@@ -201,14 +205,14 @@ f.append(table([["Réglage", "Plage", "Rôle"],
                 ["ATTACK", "0 à 100 % (50 %)", "Vitesse de l'enveloppe lente : de 4 fois plus rapide (0 %) à 4 fois plus lente (100 %) que celle du style. Plus lent : plus de transitoires, plus de travail pour l'enveloppe rapide."],
                 ["RELEASE", "1 à 1 000 ms (100 ms)", "Échelle de temps du relâchement : chaque style en tire son relâchement rapide (une fraction) et lent (un multiple). Court : plus fort, plus de distorsion ; long : plus doux, risque de pompage."],
                 ["AUTO", "marche / arrêt", "Relâchement adaptatif (section 4). Bouton sous RELEASE ou clic droit sur RELEASE."],
-                ["LOOKAHEAD", "0 à 5 ms (2 ms)", "Avance : durée de la descente de gain avant la crête. Plus long : plus doux sur les attaques ; 0 : coupure nette. Ne change pas la latence (5 ms sont toujours réservées)."],
+                ["LOOKAHEAD", "0 à 5 ms (2 ms)", "Avance : durée de la descente de gain avant la crête. Plus long : plus doux sur les attaques ; 0 : coupure nette. Ne change pas la latence (5 ms sont toujours réservées) et peut se régler ou s'automatiser pendant la lecture sans clic ni dépassement."],
                 ["LINK TRANS.", "0 à 100 % (100 %)", "Liaison stéréo des transitoires : à 100 %, une crête à gauche baisse aussi la droite (image stable)."],
                 ["LINK REL.", "0 à 100 % (50 %)", "Liaison stéréo du relâchement : plus bas, chaque côté remonte de lui-même (image plus large, possible flottement)."],
                 ["TRANSIENT", "0 à 100 % (0 %)", "Sur une attaque, accélère le relâchement (jusqu'à 5 fois) et suspend le nivellement : l'impact passe, le corps n'est pas écrasé."],
                 ["ENHANCE", "0 à 100 % (0 %)", "Remonte les passages plus faibles que la moyenne des 3 dernières secondes, jusqu'à +6 dB à 100 % (jamais sous −60 dBFS, donc pas sur le silence)."],
                 ["CLIP", "0 à 100 % (0 %)", "Écrêteur doux avant le limiteur : seuil de +6 dB au-dessus du plafond (peu) jusqu'au plafond (100 %), relevé de la réduction déjà portée par l'enveloppe lente. Il ne coupe donc que les crêtes courtes qui dépassent le niveau nivelé, et le limiteur a moins à faire."]],
                [24 * mm, 30 * mm, W - 54 * mm]))
-f.append(P("Potards : glisser verticalement (Maj : réglage fin), molette, <b>double-clic</b> : valeur par défaut, <b>clic droit</b> : MIDI Learn.", "small"))
+f.append(P("Potards : glisser verticalement (Maj : réglage fin), molette, <b>double-clic</b> ou <b>Ctrl + clic</b> (Cmd sur Mac) : valeur par défaut. <b>Clic droit</b> : <b>Type a value...</b> (saisie au clavier, Entrée pour valider, Échap pour annuler), <b>Default value</b> et MIDI Learn. Le GAIN se règle aussi en glissant verticalement dans l'historique (Maj : réglage fin).", "small"))
 
 # ---------- 6. Sortie ----------
 f.append(CondPageBreak(80 * mm))
@@ -218,12 +222,12 @@ ot = Table([[[P("<b>CEILING</b> (−30 à 0 dB, −1,0 par défaut) : plafond de
              [img(outp, 60 * mm)]]], colWidths=[W - 64 * mm, 64 * mm])
 ot.setStyle(TableStyle([("VALIGN", (0, 0), (-1, -1), "TOP"), ("LEFTPADDING", (0, 0), (0, 0), 0)]))
 f.append(ot)
-f += bullets(["<b>OS</b> (suréchantillonnage) : clic pour choisir 1x à 32x (4x par défaut, phase linéaire). Plus haut : moins de repliement quand le limiteur et l'écrêteur travaillent fort, au prix du processeur. 8x est un bon choix pour le rendu final ; 32x demande environ 4 fois plus de calcul que 4x.",
-              "<b>UNITY</b> : baisse la sortie de la valeur du GAIN, pour comparer avec et sans limitation au même volume. À couper avant l'export.",
-              "<b>DELTA</b> : on n'entend que ce que le limiteur retire (différence entre l'entrée et la sortie). Idéal pour régler RELEASE et le style : si on y entend la musique, c'est trop. Sans réduction, le résidu est à −63 dB.",
+f += bullets(["<b>OS</b> (suréchantillonnage) : clic pour choisir OFF, 2X, 4X, 8X, 16X ou 32X (4X par défaut, phase linéaire). OFF est gris, les autres valeurs s'allument. Plus haut : moins de repliement quand le limiteur et l'écrêteur travaillent fort, au prix du processeur. 8X est un bon choix pour le rendu final. Aux fréquences d'échantillonnage élevées, le facteur est plafonné (16X à 88,2 / 96 kHz, 8X à 176,4 / 192 kHz : au-delà, il n'y a plus rien à gagner) ; le bouton affiche toujours le facteur réellement appliqué.",
+              "<b>UNITY</b> : écoute à sonie égale. LMix mesure la sonie de l'entrée et de la sortie (pondération K, sur environ 3 secondes) et compense l'écart : on compare avec et sans limitation au même volume perçu, et pas seulement au même gain. Les mesures de sonie ne sont pas touchées. À couper avant l'export.",
+              "<b>DELTA</b> : on n'entend que ce que le limiteur retire (différence entre l'entrée et la sortie). Idéal pour régler RELEASE et le style : si on y entend la musique, c'est trop. La référence passe par exactement les mêmes filtres que le signal traité : sans réduction, le résidu est nul, jusque dans l'extrême aigu.",
               "<b>DITHER</b> : clic pour Off, 16 bit (CD) ou 24 bit, et <b>Noise shaping</b> (mise en forme du bruit vers l'aigu, moins audible). Dither TPDF, en toute fin de chaîne ; à activer seulement pour l'export final à la résolution choisie. Coupé en DELTA.",
               "<b>MULTIBAND</b> : section 7."])
-f.append(table([["Suréchantillonnage", "1x", "2x", "4x", "8x", "16x", "32x"],
+f.append(table([["Suréchantillonnage", "OFF", "2X", "4X", "8X", "16X", "32X"],
                 ["Latence à 44,1 kHz", "8,5 ms", "10,7 ms", "11,3 ms", "11,5 ms", "11,6 ms", "11,6 ms"],
                 ["Latence à 48 kHz", "8,5 ms", "10,5 ms", "11,0 ms", "11,2 ms", "11,3 ms", "11,3 ms"]],
                [36 * mm] + [(W - 36 * mm) / 6] * 6))
@@ -241,6 +245,7 @@ f += bullets(["L'écran se partage : historique en haut, bandes en bas avec leur
 f.append(P("8. Mesures", "h1"))
 mt = Table([[[P("<b>Historique</b> : entrée (après GAIN, avant limitation, en gris), sortie (blanc) et réduction de gain (rouge, depuis le haut ; 4,5 unités par dB). Les deux courbes sont alignées dans le temps. 200 points par seconde."),
               P("<b>IN / OUT</b> : crêtes de −60 à 0 dB avec maintien 1,5 s ; la valeur maximale s'affiche dessous. Le trait rouge sur OUT est le plafond."),
+              P("<b>Étiquettes</b> : les plus fortes réductions de l'historique (plus de 1,5 dB) sont notées en chiffres sous la courbe rouge."),
               P("<b>GAIN REDUCTION</b> : 6 dernières secondes et maximum depuis la dernière remise à zéro (clic sur la case).")],
              [img(meters, 52 * mm)]]], colWidths=[W - 56 * mm, 56 * mm])
 mt.setStyle(TableStyle([("VALIGN", (0, 0), (-1, -1), "TOP"), ("LEFTPADDING", (0, 0), (0, 0), 0)]))
@@ -251,7 +256,7 @@ f.append(table([["Mesure", "Définition"],
                 ["SHORT-TERM", "Sonie sur les 3 dernières secondes."],
                 ["MOMENTARY", "Sonie sur les 400 dernières millisecondes."],
                 ["RANGE (LRA)", "Plage de sonie (EBU Tech 3342) : écart entre les passages forts et faibles. Un master très limité descend sous 4 LU."],
-                ["TRUE PEAK", "Crête maximale entre échantillons (filtre BS.1770-4). Rouge si elle dépasse le true peak de la cible."],
+                ["TRUE PEAK", "Crête maximale entre échantillons (filtre BS.1770-4). Rouge si elle dépasse le true peak de la cible ; jaune si le master est plus fort que la cible et dépasse −2 dBTP (marge conseillée pour l'encodage des plateformes quand le master est plus fort que −14 LUFS)."],
                 ["PLR", "True peak moins sonie intégrée : marge dynamique. Plus elle est petite, plus le master est écrasé."]],
                [28 * mm, W - 28 * mm]))
 f.append(P("Vérification : un sinus de 997 Hz à −23 dBFS sur les deux canaux est mesuré à −23,0 LUFS. Clic sur la zone LOUDNESS (ou clic droit &gt; Reset loudness meters) : remise à zéro. Les mesures portent sur la sortie limitée, avant UNITY, DELTA et le dither.", "small"))
@@ -261,7 +266,7 @@ f.append(table([["Cible", "Sonie", "True peak"],
                 ["Amazon Music", "−14 LUFS", "−2 dBTP"], ["Deezer", "−15 LUFS", "−1 dBTP"], ["SoundCloud", "−14 LUFS", "−1 dBTP"],
                 ["CD / Club", "−9 LUFS", "−0,3 dBTP"], ["EBU R128 (diffusion)", "−23 LUFS", "−1 dBTP"], ["ATSC A/85", "−24 LKFS", "−2 dBTP"]],
                [60 * mm, 40 * mm, 40 * mm]))
-f.append(P("<b>Match gain to target</b> (menu de TARGET) : après avoir joué le morceau (ou au moins son passage le plus fort), corrige le GAIN de l'écart entre la sonie intégrée et la cible, puis remet les mesures à zéro. Rejouez pour vérifier. Les plateformes baissent les masters trop forts : viser plus haut que la cible n'apporte pas de volume en plus."))
+f.append(P("<b>MATCH</b> (à droite de la cible, ou menu de la cible &gt; Match gain to target) : après avoir joué le morceau (ou au moins son passage le plus fort), corrige le GAIN de l'écart entre la sonie intégrée et la cible, puis remet les mesures à zéro. Rejouez pour vérifier : quand le limiteur travaille fort, un deuxième clic affine. Sans mesure, la ligne d'état demande de jouer le morceau d'abord. Les plateformes baissent les masters trop forts : viser plus haut que la cible n'apporte pas de volume en plus."))
 
 # ---------- 9. MIDI ----------
 f.append(P("9. MIDI et automation", "h1"))
@@ -277,7 +282,10 @@ wt = Table([[[P("La fenêtre s'ouvre à la taille par défaut (<b>60 %</b>) et n
              [img(bars, 66 * mm), P("Au repos (barre de presets) et pendant un réglage (ligne d'état).", "small")]]], colWidths=[W - 70 * mm, 70 * mm])
 wt.setStyle(TableStyle([("VALIGN", (0, 0), (-1, -1), "TOP"), ("LEFTPADDING", (0, 0), (0, 0), 0)]))
 f.append(wt)
-f.append(P("Le clic droit sur le fond de la fenêtre ouvre le menu principal : Presets, Style, Oversampling, True peak limiting, Multiband, DC offset filter, Dither, Loudness target, Reset loudness meters, History length, MIDI, Plugin size, Glow intensity.", "small"))
+f.append(P("Le clic droit sur le fond de la fenêtre ouvre le menu principal : Undo, Redo, Compare, Presets, Style, Oversampling, True peak limiting, Multiband, DC offset filter, Dither, Loudness target, Reset loudness meters, History length, MIDI, Plugin size, Glow intensity.", "small"))
+f.append(P("Annuler, rétablir, comparer", "h2"))
+f += bullets(["Les flèches à droite de la barre de presets <b>annulent</b> et <b>rétablissent</b> les derniers réglages faits à la main (potards, styles, boutons, presets, coupures du multibande, MATCH), jusqu'à 100 pas. Raccourcis : <b>Ctrl+Z</b> et <b>Ctrl+Y</b> (ou Ctrl+Maj+Z ; Cmd sur Mac) quand la fenêtre de LMix a le focus. Une flèche grisée : rien à annuler ou à rétablir. Power, UNITY et DELTA, qui servent à l'écoute, ne comptent pas.",
+              "<b>A / B</b> : deux mémoires de réglages. Un clic sur l'autre lettre garde les réglages en cours dans la mémoire allumée et passe à l'autre ; la première fois, B part des réglages de A. Clic droit sur A / B : <b>Copy A to B</b> (ou B to A) pour repartir des réglages en cours. Les mémoires A / B durent le temps de la session."])
 
 # ---------- 11. Presets ----------
 f.append(P("11. Presets", "h1"))
@@ -312,12 +320,12 @@ f.append(KeepTogether([P("13. Caractéristiques techniques", "h1"), table([
     ["Format", "VST3 (Windows 64 bits, macOS universel), mono ou stéréo"],
     ["Plafond", "−30 à 0 dB, true peak (BS.1770-4 + interpolateur 8x de 192 coefficients) ou crête d'échantillon ; garanti par construction"],
     ["Limiteur", "deux enveloppes (rapide avec avance 0 à 5 ms et maintien calé sur la demi-période du grave, lente de nivellement), détection des crêtes entre échantillons, lissage par minimum glissant + double moyenne, relâchement adaptatif selon le facteur de crête, genou doux selon le style"],
-    ["Suréchantillonnage", "1x à 32x, filtres demi-bande RIF à phase linéaire, pour l'écrêteur et pour le limiteur ; latence 8,5 à 11,6 ms selon le facteur et la fréquence d'échantillonnage"],
+    ["Suréchantillonnage", "OFF à 32X (plafonné à 16X à 88,2 / 96 kHz, 8X à 176,4 / 192 kHz), filtres demi-bande RIF à phase linéaire, pour l'écrêteur et pour le limiteur ; latence 8,5 à 11,6 ms selon le facteur et la fréquence d'échantillonnage"],
     ["Multibande", "4 bandes à reconstruction parfaite (Linkwitz-Riley 24 dB/oct soustractifs), avance 2 ms, réduction lente répartie selon l'énergie de chaque bande"],
     ["Distorsion", "THD+N à 6 dB de réduction : −72 dB (40 Hz), −81 dB (100 Hz), −89 dB (1 kHz) en Modern, 4x"],
     ["Mesures", "EBU R128 / BS.1770-4 : momentanée, court terme, intégrée (seuils −70 / −10), LRA (EBU Tech 3342), true peak, PLR ; historique 200 points/s"],
-    ["Sortie", "filtre DC 5 Hz, UNITY, DELTA, dither TPDF 16 / 24 bits avec mise en forme du bruit (5 coefficients) ; avec le dither, le plafond garde 2 pas de quantification de marge"],
-    ["Charge processeur", "environ 7 % d'un cœur à 4x, 10 % à 8x, 31 % à 32x (48 kHz, mesure indicative)"],
+    ["Sortie", "filtre DC 5 Hz, UNITY à sonie égale (pondération K), DELTA à résidu nul, dither TPDF 16 / 24 bits avec mise en forme du bruit (5 coefficients) ; avec le dither, le plafond garde 2 pas de quantification de marge"],
+    ["Charge processeur", "environ 4 à 6 % d'un cœur à 4X, 7 à 9 % à 8X, 18 à 25 % à 32X selon le style (48 kHz, mesure indicative)"],
     ["MIDI", "MIDI Learn sur tous les réglages, aucun CC par défaut"],
     ["Fenêtre", "60 / 75 / 100 %, jusqu'à 150 %, jamais sous 60 % ; anti-gel v2 sous Windows"]],
     [30 * mm, W - 30 * mm], header=False)]))

@@ -1,5 +1,21 @@
 # LMix - historique des modifications
 
+## 1.2.0 (25 déc. 2026)
+- Annuler / rétablir : deux flèches à droite de la barre de presets, Ctrl+Z / Ctrl+Y (Cmd sur Mac), jusqu'à 100 pas ; aussi dans le menu clic droit.
+- Comparaison A / B : deux mémoires de réglages dans l'en-tête ; clic droit pour copier A vers B (ou B vers A).
+- Bouton MATCH à côté de la cible de sonie : règle le GAIN pour atteindre la cible mesurée.
+- Saisie d'une valeur au clavier : clic droit sur un potard > Type A Value… ; Default Value dans le même menu ; Ctrl + clic (Cmd + clic) remet la valeur par défaut.
+- GAIN réglable en glissant verticalement dans l'historique (Maj : réglage fin).
+- Historique : les plus fortes réductions de gain sont notées en chiffres sous la courbe.
+- TRUE PEAK en jaune quand le master est plus fort que la cible et dépasse −2 dBTP.
+- UNITY : écoute à sonie égale, mesurée en continu (avant : seule la valeur du GAIN était compensée).
+- DELTA : plus aucun résidu sans réduction, jusque dans l'extrême aigu (avant : −63 dB).
+- LOOKAHEAD réglé ou automatisé pendant la lecture : plus de clic.
+- Moins de charge processeur et un aigu encore plus propre quand l'écrêtage n'agit pas (CLIP à 0 avec les styles Transparent, Punch, Dynamic, Bus et Safe).
+- Suréchantillonnage : OFF à la place de 1x (gris), 2X à 32X allumés ; facteur plafonné aux fréquences d'échantillonnage élevées (16X à 88,2 / 96 kHz, 8X à 176,4 / 192 kHz), le bouton affiche le facteur appliqué.
+- Potards : la face, le trait et l'ombre suivent la valeur sans retard.
+- Plus de cadres autour des boutons, des zones et des pastilles de valeur ; boutons allumés soulignés d'un filet lumineux.
+
 ## 1.1.6 (25 déc. 2026)
 - Barre de presets : les flèches ◀ ▶ restent toujours affichées, même pendant un réglage, et un clic agit aussi à ce moment-là.
 - Le menu des presets s'ouvre centré sur la barre.

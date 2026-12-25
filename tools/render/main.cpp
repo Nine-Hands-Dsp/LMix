@@ -160,9 +160,95 @@ static void snap (Component& c, const String& name, float scale)
 
 static void setP (LmixProcessor& p, const char* id, float v) { auto* q = p.apvts.getParameter (id); q->setValueNotifyingHost (q->convertTo0to1 (v)); }
 
+//------------------------------------------------------------------ vérifications 1.2 (tools/render v12)
+static double lufsOf (const std::vector<float>& L, const std::vector<float>& R, double fs)
+{
+    lmix::Loudness m; m.prepare (fs);
+    for (size_t i = 0; i < L.size(); ++i) m.process (L[i], R[i]);
+    uint32_t h[lmix::Loudness::kBins]; lmix::Loudness::snapshot (m.hist, h);
+    return lmix::Loudness::integrated (h);
+}
+
+static void checks12()
+{
+    const double fs = 48000.0; const int B = 512; MidiBuffer midi;
+    auto deltaResidual = [&] (int style, double f, double amp, float clip)
+    {
+        LmixProcessor p; p.setPlayConfigDetails (2, 2, fs, B);
+        setPa (p, "style", (float) style); setPa (p, "clip", clip); setPa (p, "delta", 1.0f); setPa (p, "ceiling", 0.0f);
+        p.prepareToPlay (fs, B);
+        AudioBuffer<float> x (2, B); double ph = 0, e = 0, ein = 0;
+        for (int k = 0; k < 200; ++k)
+        {
+            for (int i = 0; i < B; ++i) { const float v = (float) (amp * std::sin (ph)); ph += 2 * MathConstants<double>::pi * f / fs; x.setSample (0, i, v); x.setSample (1, i, v); }
+            p.processBlock (x, midi);
+            if (k > 100) for (int i = 0; i < B; ++i) { e += x.getSample (0, i) * x.getSample (0, i); ein += amp * amp * 0.5; }
+        }
+        return 10 * std::log10 (e / ein + 1e-30);
+    };
+    std::cout << "== DELTA sans reduction (residu, plus bas = mieux) ==\n";
+    for (double f : { 1000.0, 10000.0, 18000.0 })
+        std::cout << "  " << f << " Hz  Transparent " << String (deltaResidual (0, f, 0.1, 0.0f), 1) << " dB   Modern (ecreteur actif) " << String (deltaResidual (6, f, 0.1, 0.0f), 1) << " dB\n";
+
+    std::cout << "== Avance automatisee (1 a 4 ms a chaque bloc), musique +10 dB, 4x ==\n";
+    for (int st : { 0, 6 })
+    {
+        LmixProcessor p; p.setPlayConfigDetails (2, 2, fs, B);
+        setPa (p, "gain", 10.0f); setPa (p, "style", (float) st); setPa (p, "ceiling", -1.0f);
+        p.prepareToPlay (fs, B);
+        TestMusic tm (fs); AudioBuffer<float> buf (2, B); std::vector<float> oL, oR;
+        for (int k = 0; k < (int) (10 * fs / B); ++k)
+        {
+            setPa (p, "lookahead", (k % 2) ? 1.0f : 4.0f);
+            for (int i = 0; i < B; ++i) { float a, b; tm.next (a, b); buf.setSample (0, i, a); buf.setSample (1, i, b); }
+            p.processBlock (buf, midi);
+            if (k > 20) for (int i = 0; i < B; ++i) { oL.push_back (buf.getSample (0, i)); oR.push_back (buf.getSample (1, i)); }
+        }
+        std::cout << "  " << String (lmix::styleName (st)).paddedRight (' ', 11) << " TP " << String (lmix::gainToDb (jmax (ituTP (oL), ituTP (oR))), 3)
+                  << " dBTP  securite max " << String (p.statSafetyMax, 2) << " dB, active " << String (100.0 * p.statSafetyActive / jmax ((int64_t) 1, p.statSamples), 2) << " %\n";
+    }
+
+    std::cout << "== UNITY (sonie de sortie - sonie d'entree, 0 = egal) ==\n";
+    for (float gn : { 4.0f, 10.0f, 16.0f })
+    {
+        LmixProcessor p; p.setPlayConfigDetails (2, 2, fs, B);
+        setPa (p, "gain", gn); setPa (p, "unity", 1.0f); setPa (p, "style", 6.0f);
+        p.prepareToPlay (fs, B);
+        TestMusic tm (fs); AudioBuffer<float> buf (2, B); std::vector<float> iL, iR, oL, oR;
+        for (int k = 0; k < (int) (16 * fs / B); ++k)
+        {
+            for (int i = 0; i < B; ++i) { float a, b; tm.next (a, b); buf.setSample (0, i, a); buf.setSample (1, i, b); if (k > 200) { iL.push_back (a); iR.push_back (b); } }
+            p.processBlock (buf, midi);
+            if (k > 200) for (int i = 0; i < B; ++i) { oL.push_back (buf.getSample (0, i)); oR.push_back (buf.getSample (1, i)); }
+        }
+        std::cout << "  GAIN +" << gn << " dB : " << String (lufsOf (oL, oR, fs) - lufsOf (iL, iR, fs), 2) << " LU\n";
+    }
+
+    std::cout << "== Facteur applique selon la frequence (choix 32x) ==\n ";
+    for (double f : { 44100.0, 48000.0, 96000.0, 192000.0 })
+    {
+        LmixProcessor p; p.setPlayConfigDetails (2, 2, f, B); p.prepareToPlay (f, B);
+        std::cout << "  " << f << " Hz : " << LmixProcessor::osFactor (p.effectiveOs (5)) << "x";
+    }
+    std::cout << "\n== CPU musique +10 dB, 4x (Transparent sans ecreteur / Modern avec) ==\n";
+    for (int st : { 0, 6 })
+    {
+        LmixProcessor p; p.setPlayConfigDetails (2, 2, fs, B);
+        setPa (p, "gain", 10.0f); setPa (p, "style", (float) st); p.prepareToPlay (fs, B);
+        TestMusic tm (fs); AudioBuffer<float> buf (2, B); double cpu = 0;
+        for (int k = 0; k < (int) (10 * fs / B); ++k)
+        {
+            for (int i = 0; i < B; ++i) { float a, b; tm.next (a, b); buf.setSample (0, i, a); buf.setSample (1, i, b); }
+            const double t0 = Time::getMillisecondCounterHiRes(); p.processBlock (buf, midi); cpu += Time::getMillisecondCounterHiRes() - t0;
+        }
+        std::cout << "  " << String (lmix::styleName (st)).paddedRight (' ', 11) << String (cpu / 100.0, 1) << " %\n";
+    }
+}
+
 int main (int argc, char** argv)
 {
     ScopedJuceInitialiser_GUI init;
+    if (argc > 1 && String (argv[1]) == "v12") { checks12(); return 0; }
     if (argc > 1 && String (argv[1]) == "analyse") { analyse(); return 0; }
     if (argc > 1 && String (argv[1]) == "mb") { analyse (true); return 0; }
     const bool shotsOnly = argc > 1;

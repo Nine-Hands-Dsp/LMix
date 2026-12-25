@@ -55,9 +55,7 @@ namespace
         ColourGradient bg (top, r.getX(), r.getY(), bottom, r.getRight(), r.getBottom(), false);
         g.setGradientFill (bg);
         g.fillRoundedRectangle (r, 7.0f * s);
-        g.setColour (col::panelBorder);
-        g.drawRoundedRectangle (r.reduced (0.5f), 7.0f * s, 1.0f);
-        g.setColour (Colours::white.withAlpha (0.04f));
+        g.setColour (Colours::white.withAlpha (0.04f));                     // arête éclairée par le haut (pas de cadre)
         g.drawLine (r.getX() + 8 * s, r.getY() + 1.0f, r.getRight() - 8 * s, r.getY() + 1.0f, 1.0f);
     }
 
@@ -69,13 +67,36 @@ namespace
         if (on)
         {
             g.setColour (col::accent.withAlpha (0.10f * glow)); g.fillRoundedRectangle (r.expanded (2.5f * s), 6.0f * s);
-            g.setColour (Colour (0xff2b1012)); g.fillRoundedRectangle (r, 4.0f * s);
+            g.setColour (Colour (0xff3a1316)); g.fillRoundedRectangle (r, 4.0f * s);
+            g.setColour (col::accent.withAlpha (0.9f));                          // filet lumineux sous le texte (pas de cadre)
+            g.fillRoundedRectangle (Rectangle<float> (r.getWidth() * 0.5f, 1.4f * s).withCentre ({ r.getCentreX(), r.getBottom() - 2.2f * s }), 0.7f * s);
         }
-        g.setColour (on ? col::accent : col::segBorder);
-        g.drawRoundedRectangle (r.reduced (0.5f), 4.0f * s, 1.0f);
         g.setColour (on ? Colours::white : dimText ? col::dim : Colour (0xffc3cad3));
         g.setFont (f);
         g.drawFittedText (t, r.toNearestInt(), Justification::centred, 1, 0.8f);
+    }
+
+    // flèche courbe d'annulation (dir = -1) ou de rétablissement (dir = +1)
+    void paintUndoIcon (Graphics& g, Rectangle<float> r, float dir, Colour c, float s)
+    {
+        const auto cc = r.getCentre().translated (0.0f, 1.5f * s);
+        const float rad = jmin (r.getWidth(), r.getHeight()) * 0.30f;
+        const float aTip = dir < 0 ? -MathConstants<float>::pi * 0.58f : MathConstants<float>::pi * 0.58f;   // bout de la flèche
+        const float aEnd = dir < 0 ?  MathConstants<float>::pi * 0.50f : -MathConstants<float>::pi * 0.50f;
+        Path arc;
+        arc.addCentredArc (cc.x, cc.y, rad, rad, 0.0f, aTip, aEnd, true);
+        g.setColour (c);
+        g.strokePath (arc, PathStrokeType (1.5f * s, PathStrokeType::curved, PathStrokeType::rounded));
+        // pointe dans le sens du parcours, tangente à l'arc
+        const Point<float> tip (cc.x + rad * std::sin (aTip), cc.y - rad * std::cos (aTip));
+        const float sg = dir < 0 ? -1.0f : 1.0f;
+        Point<float> t (-sg * std::cos (aTip), -sg * std::sin (aTip));      // direction du mouvement au bout
+        t = t / std::hypot (t.x, t.y);
+        const Point<float> n (-t.y, t.x);
+        const float L = 4.2f * s, Wd = 3.0f * s;
+        Path head;
+        head.addTriangle (tip + t * L * 0.6f, tip - t * L * 0.4f + n * Wd, tip - t * L * 0.4f - n * Wd);
+        g.fillPath (head);
     }
 
     // contour d'un trait pointillé (à remplir)
@@ -100,7 +121,7 @@ Knob::~Knob() { ed.pills.remove (this); }
 void Knob::attach (RangedAudioParameter* p, bool bip)
 {
     param = p; bipolar = bip;
-    att = std::make_unique<ParameterAttachment> (*p, [this] (float v) { norm = param->convertTo0to1 (v); repaint(); });
+    att = std::make_unique<ParameterAttachment> (*p, [this] (float v) { norm = param->convertTo0to1 (v); shownAngle = angleOf (norm); repaint(); });
     att->sendInitialUpdate();
     shownAngle = prevAngle = angleOf (norm);
 }
@@ -203,7 +224,13 @@ void Knob::mouseDown (const MouseEvent& e)
 {
     touchPill();
     if (param == nullptr) return;
-    if (e.mods.isPopupMenu()) { if (extraMenu) extraMenu(); else ed.showParamMidiMenu (param, param->getName (64)); return; }
+    if (e.mods.isPopupMenu()) { if (extraMenu) extraMenu(); else ed.showParamMidiMenu (param, param->getName (64), this); return; }
+    ed.proc.pushUndo (true);
+    if (e.mods.isCommandDown())                                   // Ctrl / Cmd + clic : valeur par défaut
+    {
+        att->setValueAsCompleteGesture (param->convertFrom0to1 (param->getDefaultValue()));
+        return;
+    }
     dragging = true; dragStart = norm;
     att->beginGesture();
     e.source.enableUnboundedMouseMovement (true);
@@ -229,13 +256,14 @@ void Knob::mouseUp (const MouseEvent& e)
 void Knob::mouseDoubleClick (const MouseEvent&)
 {
     touchPill();
-    if (param != nullptr) att->setValueAsCompleteGesture (param->convertFrom0to1 (param->getDefaultValue()));
+    if (param != nullptr) { ed.proc.pushUndo (true); att->setValueAsCompleteGesture (param->convertFrom0to1 (param->getDefaultValue())); }
 }
 
 void Knob::mouseWheelMove (const MouseEvent& e, const MouseWheelDetails& w)
 {
     touchPill();
     if (param == nullptr) return;
+    ed.proc.pushUndo();
     const float step = (e.mods.isShiftDown() ? 0.005f : 0.03f) * (w.deltaY >= 0 ? 1.0f : -1.0f) * jmin (1.0f, std::abs (w.deltaY) * 4.0f);
     att->setValueAsCompleteGesture (param->convertFrom0to1 (jlimit (0.0f, 1.0f, norm + step)));
 }
@@ -310,11 +338,12 @@ void Display::paint (Graphics& g)
     static const char* names[4] = { "3 s", "6 s", "12 s", "FREEZE" };
     for (int i = 0; i < 4; ++i)
         paintChip (g, chip (i), names[i], i < 3 ? ed.proc.historyIdx.load() == i : frozen, s, ed.font (1, 8.0f * s), ed.glow(), true);
-    // bord + ombre intérieure
-    g.setColour (col::screenBorder);
-    g.drawRoundedRectangle (r.reduced (0.5f), 7.0f * s, 1.0f);
-    g.setColour (Colours::black.withAlpha (0.5f));
-    g.drawRoundedRectangle (r.reduced (1.5f), 6.5f * s, 1.5f);
+    // ombre intérieure douce en haut à gauche (écran en retrait, pas de cadre)
+    {
+        ColourGradient sh (Colours::black.withAlpha (0.45f), r.getX(), r.getY(), Colours::transparentBlack, r.getX(), r.getY() + 10.0f * s, false);
+        g.setGradientFill (sh);
+        g.fillRoundedRectangle (r.withHeight (10.0f * s), 7.0f * s);
+    }
 }
 
 void Display::paintHistory (Graphics& g)
@@ -345,6 +374,7 @@ void Display::paintHistory (Graphics& g)
     const float yb = a.getBottom();
     const float grTop = a.getY() + 2.0f * s, grK = (mb ? 3.0f : 4.5f) * s;
     pin.startNewSubPath (x0, yb); pout.startNewSubPath (x0, yb); pgr.startNewSubPath (x0, grTop);
+    std::vector<float> grCol ((size_t) cols, 0.0f);
     for (int cIdx = 0; cIdx < cols; ++cIdx)
     {
         const int i0 = N - 1 - (int) ((int64) (cols - cIdx) * N / cols), i1 = N - 1 - (int) ((int64) (cols - cIdx - 1) * N / cols);
@@ -359,6 +389,7 @@ void Display::paintHistory (Graphics& g)
         const float yo = jmin (yb, yOf (vout));
         pout.lineTo (x, yo);
         if (cIdx == 0) lout.startNewSubPath (x, yo); else lout.lineTo (x, yo);
+        grCol[(size_t) cIdx] = vgr;
         const float yg = grTop + jmin (vgr, 14.0f) * grK;
         pgr.lineTo (x, yg);
         if (cIdx == 0) lgr.startNewSubPath (x, yg); else lgr.lineTo (x, yg);
@@ -393,6 +424,34 @@ void Display::paintHistory (Graphics& g)
     g.strokePath (lgr, PathStrokeType (4.0f * s));
     g.setColour (col::accentHi);
     g.strokePath (lgr, PathStrokeType (1.4f * s));
+    // étiquettes des plus fortes réductions (sommets locaux de plus de 1 dB)
+    {
+        const int win = jmax (8, cols / 22);
+        const float minGap = 96.0f * s;
+        float lastX = -1.0e9f;
+        g.setFont (ed.font (3, 8.2f * s));
+        for (int c = 1; c < cols - 1; ++c)
+        {
+            const float v = grCol[(size_t) c];
+            if (v < 1.5f) continue;
+            bool top = true;
+            for (int k = jmax (0, c - win); k <= jmin (cols - 1, c + win) && top; ++k)
+                if (grCol[(size_t) k] > v || (grCol[(size_t) k] == v && k < c)) top = false;
+            if (! top) continue;
+            const float x = x0 + w * (float) c / (float) (cols - 1);
+            if (x - lastX < minGap || x > plotR - 50.0f * s) continue;
+            lastX = x;
+            const float yg = grTop + jmin (v, 14.0f) * grK;
+            const auto tr = Rectangle<float> (40.0f * s, 11.0f * s).withCentre ({ x, yg + 9.0f * s });
+            bool hitsChip = false;
+            for (int i = 0; i < 4; ++i) hitsChip = hitsChip || tr.intersects (chip (i).expanded (3.0f * s));
+            if (hitsChip) continue;
+            g.setColour (Colours::black.withAlpha (0.6f));
+            g.drawText ("-" + String (v, 1), tr.translated (0.8f * s, 0.8f * s), Justification::centred, false);
+            g.setColour (col::accentHi);
+            g.drawText ("-" + String (v, 1), tr, Justification::centred, false);
+        }
+    }
     // fondu à droite (arrivée des points)
     g.setGradientFill (ColourGradient (col::screen.withAlpha (0.0f), plotR - 45.0f * s, 0, col::screen, plotR, 0, false));
     g.fillRect (Rectangle<float> (plotR - 45.0f * s, a.getY(), 45.0f * s, a.getHeight()));
@@ -427,8 +486,6 @@ void Display::paintBands (Graphics& g)
     const auto b = bandArea();
     g.setColour (Colour (0xff0b0e12));
     g.fillRoundedRectangle (b, 5.0f * s);
-    g.setColour (col::panelBorder);
-    g.drawRoundedRectangle (b.reduced (0.5f), 5.0f * s, 1.0f);
     // graduations en fréquence
     g.setFont (ed.font (0, 7.2f * s));
     for (double f : { 50.0, 100.0, 200.0, 500.0, 1000.0, 2000.0, 5000.0, 10000.0 })
@@ -467,10 +524,8 @@ void Display::paintBands (Graphics& g)
         g.setColour ((hi ? Colours::white : col::dim).withAlpha (0.9f));
         g.drawLine (x, b.getY() + 3.0f * s, x, b.getBottom() - 13.0f * s, hi ? 1.6f * s : 1.0f * s);
         const auto hr = Rectangle<float> (34.0f * s, 12.0f * s).withCentre ({ x, b.getY() + 10.0f * s });
-        g.setColour (Colour (0xff12161b));
+        g.setColour (hi ? Colour (0xff3a1316) : Colour (0xff181d24));
         g.fillRoundedRectangle (hr, 6.0f * s);
-        g.setColour (hi ? col::accent : col::segBorder);
-        g.drawRoundedRectangle (hr, 6.0f * s, 1.0f);
         g.setColour (col::text);
         g.setFont (ed.font (1, 7.4f * s));
         g.drawText (hzStr (xo[k]), hr, Justification::centred, false);
@@ -480,12 +535,20 @@ void Display::paintBands (Graphics& g)
 void Display::mouseMove (const MouseEvent& e)
 {
     int h = -1;
+    bool onChip = false;
+    for (int i = 0; i < 4; ++i) onChip = onChip || chip (i).expanded (2.0f).contains (e.position);
+    const bool hg = ! onChip && histArea().contains (e.position);
     if (ed.proc.prm.mb->load() > 0.5f && bandArea().contains (e.position))
     {
         const double xo[3] = { ed.proc.prm.xo1->load(), ed.proc.prm.xo2->load(), ed.proc.prm.xo3->load() };
         for (int k = 0; k < 3; ++k) if (std::abs (e.position.x - xOfHz (xo[k])) < 8.0f * ed.sc()) h = k;
     }
-    if (h != hoverXo) { hoverXo = h; setMouseCursor (h >= 0 ? MouseCursor::LeftRightResizeCursor : MouseCursor::NormalCursor); repaint(); }
+    if (h != hoverXo || hg != hoverGain)
+    {
+        hoverXo = h; hoverGain = hg && h < 0;
+        setMouseCursor (h >= 0 ? MouseCursor::LeftRightResizeCursor : hoverGain ? MouseCursor::UpDownResizeCursor : MouseCursor::NormalCursor);
+        repaint();
+    }
 }
 
 void Display::mouseDown (const MouseEvent& e)
@@ -499,8 +562,20 @@ void Display::mouseDown (const MouseEvent& e)
             repaint();
             return;
         }
+    if (hoverXo < 0 && histArea().contains (e.position))           // glisser verticalement dans l'historique : GAIN
+    {
+        if (auto* p = ed.proc.apvts.getParameter ("gain"))
+        {
+            ed.proc.pushUndo (true);
+            dragGain = true; gainStart = ed.proc.prm.gain->load();
+            p->beginChangeGesture();
+            e.source.enableUnboundedMouseMovement (true);
+        }
+        return;
+    }
     if (hoverXo >= 0)
     {
+        ed.proc.pushUndo (true);
         dragXo = hoverXo;
         static const char* ids[3] = { "xo1", "xo2", "xo3" };
         if (auto* p = ed.proc.apvts.getParameter (ids[dragXo])) p->beginChangeGesture();
@@ -509,6 +584,16 @@ void Display::mouseDown (const MouseEvent& e)
 
 void Display::mouseDrag (const MouseEvent& e)
 {
+    if (dragGain)
+    {
+        if (auto* p = ed.proc.apvts.getParameter ("gain"))
+        {
+            const float k = (e.mods.isShiftDown() ? 0.01f : 0.06f) / jmax (0.6f, ed.sc());
+            const float v = jlimit (-12.0f, 30.0f, gainStart - (float) e.getDistanceFromDragStartY() * k);
+            p->setValueNotifyingHost (p->convertTo0to1 (v));
+        }
+        return;
+    }
     if (dragXo < 0) return;
     static const char* ids[3] = { "xo1", "xo2", "xo3" };
     if (auto* p = ed.proc.apvts.getParameter (ids[dragXo]))
@@ -523,8 +608,15 @@ void Display::mouseDrag (const MouseEvent& e)
     repaint();
 }
 
-void Display::mouseUp (const MouseEvent&)
+void Display::mouseUp (const MouseEvent& e)
 {
+    if (dragGain)
+    {
+        dragGain = false;
+        if (auto* p = ed.proc.apvts.getParameter ("gain")) p->endChangeGesture();
+        e.source.enableUnboundedMouseMovement (false);
+        return;
+    }
     static const char* ids[3] = { "xo1", "xo2", "xo3" };
     if (dragXo >= 0) if (auto* p = ed.proc.apvts.getParameter (ids[dragXo])) p->endChangeGesture();
     dragXo = -1;
@@ -536,7 +628,8 @@ void Display::mouseUp (const MouseEvent&)
 Meters::Meters (LmixEditor& e) : ed (e) {}
 
 Rectangle<float> Meters::loudRect() const   { const float s = ed.sc(); return { 75 * s, 18 * s, 100 * s, 172 * s }; }
-Rectangle<float> Meters::targetRect() const { const float s = ed.sc(); return { 75 * s, 196 * s, 99 * s, 17 * s }; }
+Rectangle<float> Meters::targetRect() const { const float s = ed.sc(); return { 75 * s, 196 * s, 63 * s, 17 * s }; }
+Rectangle<float> Meters::matchRect() const  { const float s = ed.sc(); return { 141 * s, 196 * s, 33 * s, 17 * s }; }
 Rectangle<float> Meters::grRect() const     { const float s = ed.sc(); return { 8 * s, 235 * s, 166 * s, 66 * s }; }
 
 void Meters::tick()
@@ -582,7 +675,6 @@ void Meters::paint (Graphics& g)
     {
         const auto br = Rectangle<float> (x * s, top, 8.0f * s, h);
         g.setColour (col::face); g.fillRoundedRectangle (br, 1.5f * s);
-        g.setColour (Colour (0xff1d232c)); g.drawRoundedRectangle (br, 1.5f * s, 1.0f);
         const float y = yDb (lv);
         if (lv > -60.0f)
         {
@@ -628,7 +720,8 @@ void Meters::paint (Graphics& g)
         { "SHORT-TERM", ed.proc.shortTerm.load(), "LUFS", col::text },
         { "MOMENTARY", ed.proc.momentary.load(), "LUFS", col::text },
         { "RANGE (LRA)", lra, "LU", col::text },
-        { "TRUE PEAK", tpDb, "dBTP", tpDb > tg.tp + 0.001 ? col::accentHi : col::text },
+        { "TRUE PEAK", tpDb, "dBTP", tpDb > tg.tp + 0.001 ? col::accentHi
+                                     : (I > -199 && I > tg.lufs + 0.5 && tg.tp > -1.5f && tpDb > -2.0) ? col::amber : col::text },
         { "PLR", I > -199 ? tpDb - I : -300.0, "dB", col::text } };
     for (int i = 0; i < 6; ++i)
     {
@@ -651,23 +744,21 @@ void Meters::paint (Graphics& g)
     {
         const auto tr = targetRect();
         g.setColour (Colour (0xff12161b)); g.fillRoundedRectangle (tr, 4 * s);
-        g.setColour (col::segBorder); g.drawRoundedRectangle (tr.reduced (0.5f), 4 * s, 1.0f);
-        g.setFont (ed.font (2, 7.6f * s));
+        g.setFont (ed.font (1, 7.4f * s));
         g.setColour (col::text);
-        g.drawText ("TARGET", tr.withTrimmedLeft (7 * s), Justification::centredLeft, false);
-        g.setFont (ed.font (0, 7.6f * s));
+        g.drawFittedText (tg.shortName, tr.withTrimmedLeft (6 * s).withTrimmedRight (13 * s).toNearestInt(), Justification::centredLeft, 1, 0.75f);
         g.setColour (col::dim);
-        g.drawText (tg.shortName, tr.withTrimmedRight (17 * s), Justification::centredRight, false);
-        Path tri; const float cx = tr.getRight() - 10 * s, cy = tr.getCentreY();
+        Path tri; const float cx = tr.getRight() - 7 * s, cy = tr.getCentreY();
         tri.addTriangle (cx - 3 * s, cy - 1.5f * s, cx + 3 * s, cy - 1.5f * s, cx, cy + 2.2f * s);
         g.fillPath (tri);
     }
+    // MATCH : GAIN réglé pour atteindre la sonie visée (d'après la sonie intégrée mesurée)
+    paintChip (g, matchRect(), "MATCH", false, s, ed.font (1, 7.2f * s), ed.glow(), integrated <= -199);
     // réduction de gain : historique + maximum
     title ("GAIN REDUCTION", 75, 221);
     {
         const auto gr = grRect();
         g.setColour (col::screen); g.fillRoundedRectangle (gr, 5 * s);
-        g.setColour (Colour (0xff1d232c)); g.drawRoundedRectangle (gr.reduced (0.5f), 5 * s, 1.0f);
         Path p; const int n = (int) grHist.size();
         p.startNewSubPath (gr.getX() + 1, gr.getY() + 3 * s);
         Path l;
@@ -696,6 +787,7 @@ void Meters::mouseDown (const MouseEvent& e)
 {
     if (e.mods.isPopupMenu()) { ed.showMainMenu(); return; }
     if (targetRect().contains (e.position)) { ed.showTargetMenu(); return; }
+    if (matchRect().contains (e.position)) { ed.matchToTarget(); return; }
     if (loudRect().contains (e.position)) { ed.proc.resetMeters = true; ed.showStatus ("LOUDNESS RESET"); return; }
     if (grRect().contains (e.position)) { ed.proc.grMax = 0.0f; ed.showStatus ("GAIN REDUCTION MAX RESET"); return; }
 }
@@ -716,6 +808,7 @@ LmixEditor::LmixEditor (LmixProcessor& p)
     logo = Drawable::createFromImageData (BinaryData::NineHandsLogoWhite_svg, BinaryData::NineHandsLogoWhite_svgSize);
 
     setOpaque (true);
+    setWantsKeyboardFocus (true);
     addAndMakeVisible (display);
     addAndMakeVisible (meters);
     auto& ap = proc.apvts;
@@ -787,6 +880,9 @@ Rectangle<float> LmixEditor::pill() const     { const float s = sc(); return Rec
 Rectangle<float> LmixEditor::pillPrev() const { const auto p = pill(); return p.withWidth (p.getHeight() * 0.9f); }
 Rectangle<float> LmixEditor::pillNext() const { const auto p = pill(); return p.withTrimmedLeft (p.getWidth() - p.getHeight() * 0.9f); }
 Rectangle<float> LmixEditor::powerRect() const { const float s = sc(); return Rectangle<float> (24 * s, 24 * s).withCentre ({ 930 * s, 23 * s }); }
+Rectangle<float> LmixEditor::undoRect() const { const float s = sc(); return { 608 * s, 13 * s, 20 * s, 20 * s }; }
+Rectangle<float> LmixEditor::redoRect() const { const float s = sc(); return { 630 * s, 13 * s, 20 * s, 20 * s }; }
+Rectangle<float> LmixEditor::abRect (int i) const { const float s = sc(); return { (660 + 23 * i) * s, 15 * s, 21 * s, 16 * s }; }
 Rectangle<float> LmixEditor::autoChip() const { const float s = sc(); return { (260 + 13) * s, 494 * s, 40 * s, 13 * s }; }
 Rectangle<float> LmixEditor::outChip (int i) const
 {
@@ -872,6 +968,15 @@ void LmixEditor::paint (Graphics& g)
         g.drawText (t, Rectangle<float> (xr - wT - 1, 15 * s, wT + 2, 16 * s), Justification::centredLeft, false);
     }
 
+    // annuler / rétablir, comparaison A / B
+    {
+        const auto un = undoRect(), re = redoRect();
+        paintUndoIcon (g, un, -1.0f, (hoverZone == 3 ? Colours::white : col::dim).withAlpha (proc.canUndo() ? 1.0f : 0.3f), s);
+        paintUndoIcon (g, re, 1.0f, (hoverZone == 4 ? Colours::white : col::dim).withAlpha (proc.canRedo() ? 1.0f : 0.3f), s);
+        for (int i = 0; i < 2; ++i)
+            paintChip (g, abRect (i), i == 0 ? "A" : "B", proc.abIndex() == i, s, font (1, 8.4f * s), glow(), true);
+    }
+
     // interrupteur général
     {
         const auto r = powerRect();
@@ -882,7 +987,6 @@ void LmixEditor::paint (Graphics& g)
             g.fillEllipse (r.expanded (r.getWidth() * 0.5f));
         }
         g.setColour (Colour (0xff161b22)); g.fillEllipse (r);
-        g.setColour (col::pillBorder); g.drawEllipse (r.reduced (0.5f), 1.0f);
         LmixMenu::drawIco (g, LmixMenu::icoBypass, r.reduced (5.5f * s), col::accent.interpolatedWith (col::dim.withAlpha (0.6f), 1.0f - powerGlow));
     }
 
@@ -912,22 +1016,25 @@ void LmixEditor::paint (Graphics& g)
 
     // sortie : true peak, suréchantillonnage, unity, delta, dither, multibande
     const int di = (int) proc.prm.dither->load();
-    const String outT[6] = { "TRUE PEAK", "OS " + String (LmixProcessor::osFactor ((int) proc.prm.os->load())) + "x", "UNITY",
+    const int osEff = proc.effectiveOs ((int) proc.prm.os->load());
+    const String outT[6] = { "TRUE PEAK", osEff == 0 ? String ("OS OFF") : "OS " + String (LmixProcessor::osFactor (osEff)) + "X", "UNITY",
                              "DELTA", di == 0 ? String ("DITHER") : String ("DITHER ") + (di == 1 ? "16" : "24"), "MULTIBAND" };
-    const bool outOn[6] = { proc.prm.truePeak->load() > 0.5f, (int) proc.prm.os->load() > 0, proc.prm.unity->load() > 0.5f,
+    const bool outOn[6] = { proc.prm.truePeak->load() > 0.5f, osEff > 0, proc.prm.unity->load() > 0.5f,
                             proc.prm.delta->load() > 0.5f, di > 0, proc.prm.mb->load() > 0.5f };
     for (int i = 0; i < 6; ++i) paintChip (g, outChip (i), outT[i], outOn[i], s, font (1, 7.6f * s).withExtraKerningFactor (0.04f), glow());
 }
 
 void LmixEditor::mouseMove (const MouseEvent& e)
 {
-    const int z = pillPrev().contains (e.position) ? 1 : pillNext().contains (e.position) ? 2 : 0;
-    if (z != hoverZone) { hoverZone = z; repaint (pill().expanded (4).toNearestInt()); }
+    const int z = pillPrev().contains (e.position) ? 1 : pillNext().contains (e.position) ? 2
+                : undoRect().contains (e.position) ? 3 : redoRect().contains (e.position) ? 4 : 0;
+    if (z != hoverZone) { hoverZone = z; repaint (pill().expanded (4).toNearestInt()); repaint (undoRect().getUnion (redoRect()).expanded (3).toNearestInt()); }
 }
 
 bool LmixEditor::toggleParam (const char* id)
 {
     auto* p = proc.apvts.getParameter (id);
+    if (std::strcmp (id, "power") != 0 && std::strcmp (id, "unity") != 0 && std::strcmp (id, "delta") != 0) proc.pushUndo (true);
     const bool on = p->getValue() < 0.5f;
     p->beginChangeGesture(); p->setValueNotifyingHost (on ? 1.0f : 0.0f); p->endChangeGesture();
     return on;
@@ -947,6 +1054,20 @@ void LmixEditor::mouseDown (const MouseEvent& e)
             return;
         }
         if (autoChip().contains (p)) { showReleaseMenu(); return; }
+        if (abRect (0).getUnion (abRect (1)).contains (p))
+        {
+            PopupMenu m; m.setLookAndFeel (&menuLnf);
+            LmixMenu::addHeader (m, fonts, LmixMenu::icoPreset, col::accent, "Compare", String ("Settings ") + (proc.abIndex() == 0 ? "A" : "B"));
+            m.addItem (1, String ("Copy ") + (proc.abIndex() == 0 ? "A To B" : "B To A"));
+            m.addItem (2, String ("Switch To ") + (proc.abIndex() == 0 ? "B" : "A"));
+            m.showMenuAsync (menuAt(), [this] (int r)
+            {
+                if (r == 1) { proc.copyToOtherAB(); showStatus (proc.abIndex() == 0 ? "A COPIED TO B" : "B COPIED TO A"); }
+                else if (r == 2) doAB();
+                repaint();
+            });
+            return;
+        }
         showMainMenu();
         return;
     }
@@ -977,6 +1098,9 @@ void LmixEditor::mouseDown (const MouseEvent& e)
         return;
     }
     if (powerRect().contains (p)) { toggleParam ("power"); return; }
+    if (undoRect().contains (p)) { doUndo(); return; }
+    if (redoRect().contains (p)) { doRedo(); return; }
+    for (int i = 0; i < 2; ++i) if (abRect (i).contains (p)) { if (proc.abIndex() != i) doAB(); return; }
     for (int i = 0; i < lmix::numStyles; ++i)
         if (styleChip (i).contains (p)) { proc.setParam ("style", (float) i); proc.presetDirty = true; repaint(); return; }
     if (autoChip().contains (p)) { toggleParam ("autoRel"); proc.presetDirty = true; releaseKnob.repaint(); repaint(); return; }
@@ -1037,10 +1161,90 @@ void LmixEditor::loadPreset()
 
 void LmixEditor::showStatus (const String& s) { status = s; statusTime = nowS(); }
 
+bool LmixEditor::keyPressed (const KeyPress& k)
+{
+    if (valueEd != nullptr) return false;
+    const bool cmd = k.getModifiers().isCommandDown();
+    if (cmd && k.getKeyCode() == 'Z' && ! k.getModifiers().isShiftDown()) { doUndo(); return true; }
+    if (cmd && (k.getKeyCode() == 'Y' || (k.getKeyCode() == 'Z' && k.getModifiers().isShiftDown()))) { doRedo(); return true; }
+    return false;
+}
+
+void LmixEditor::doUndo()
+{
+    if (proc.undoStep()) { showStatus ("UNDO"); statusTime = nowS() + 0.2; }
+    else showStatus ("NOTHING TO UNDO");
+    repaint(); display.repaint();
+}
+
+void LmixEditor::doRedo()
+{
+    if (proc.redoStep()) { showStatus ("REDO"); statusTime = nowS() + 0.2; }
+    else showStatus ("NOTHING TO REDO");
+    repaint(); display.repaint();
+}
+
+void LmixEditor::doAB()
+{
+    proc.switchAB();
+    showStatus (String ("SETTINGS ") + (proc.abIndex() == 0 ? "A" : "B"));
+    statusTime = nowS() + 0.2;
+    repaint(); display.repaint();
+}
+
+void LmixEditor::matchToTarget()
+{
+    if (meters.integrated <= -199) { showStatus ("MATCH  PLAY THE SONG FIRST"); return; }
+    const auto& tg = LmixProcessor::targets()[(size_t) jlimit (0, (int) LmixProcessor::targets().size() - 1, proc.targetIdx.load())];
+    const float ng = jlimit (-12.0f, 30.0f, proc.prm.gain->load() + (float) (tg.lufs - meters.integrated));
+    proc.setParam ("gain", ng);
+    proc.resetMeters = true;
+    showStatus ("GAIN " + dbStr (ng) + "  TARGET " + String (tg.lufs, 0) + " LUFS");
+    statusTime = nowS() + 0.2;
+}
+
+void LmixEditor::editValue (Knob& k)
+{
+    if (k.param == nullptr) return;
+    const float s = sc();
+    valueEd = std::make_unique<TextEditor>();
+    auto& te = *valueEd;
+    te.setLookAndFeel (&menuLnf);
+    te.setFont (font (1, 11.0f * s));
+    te.setJustification (Justification::centred);
+    te.setColour (TextEditor::backgroundColourId, Colour (0xf20a0d10));
+    te.setColour (TextEditor::textColourId, Colours::white);
+    te.setColour (TextEditor::highlightColourId, col::accent.withAlpha (0.45f));
+    te.setColour (TextEditor::outlineColourId, Colours::transparentBlack);
+    te.setColour (TextEditor::focusedOutlineColourId, Colours::transparentBlack);
+    te.setColour (CaretComponent::caretColourId, col::accent);
+    te.setText (k.param->getCurrentValueAsText(), false);
+    te.selectAll();
+    const auto c = k.getBounds().toFloat();
+    addAndMakeVisible (te);
+    te.setBounds (Rectangle<float> (76.0f * s, 20.0f * s).withCentre ({ c.getCentreX(), c.getY() + k.centre().y }).toNearestInt());
+    te.grabKeyboardFocus();
+    auto* prm = k.param;
+    auto close = [this] { MessageManager::callAsync ([sp = Component::SafePointer<LmixEditor> (this)] { if (sp != nullptr) sp->valueEd.reset(); }); };
+    te.onReturnKey = [this, prm, close]
+    {
+        const auto txt = valueEd->getText().trim().retainCharacters ("0123456789.,-+");
+        if (txt.isNotEmpty())
+        {
+            const float v = jlimit (prm->getNormalisableRange().start, prm->getNormalisableRange().end, txt.replaceCharacter (',', '.').getFloatValue());
+            proc.pushUndo (true);
+            prm->beginChangeGesture(); prm->setValueNotifyingHost (prm->convertTo0to1 (v)); prm->endChangeGesture();
+        }
+        close();
+    };
+    te.onEscapeKey = close;
+    te.onFocusLost = close;
+}
+
 // ------------------------------------------------------------------ menus (toujours ouverts là où on clique)
 PopupMenu::Options LmixEditor::menuAt() const { return PopupMenu::Options().withMousePosition(); }
 
-void LmixEditor::showParamMidiMenu (RangedAudioParameter* p, const String& title)
+void LmixEditor::showParamMidiMenu (RangedAudioParameter* p, const String& title, Knob* knob)
 {
     if (p == nullptr) return;
     const int pi = proc.paramIndexOf (p->paramID);
@@ -1048,13 +1252,22 @@ void LmixEditor::showParamMidiMenu (RangedAudioParameter* p, const String& title
     const int cc = proc.ccForParam (pi);
     PopupMenu m; m.setLookAndFeel (&menuLnf);
     LmixMenu::addHeader (m, fonts, LmixMenu::icoMidi, col::accent, title, cc >= 0 ? "MIDI CC " + String (cc) : String ("No MIDI CC"));
+    Component::SafePointer<Knob> kp (knob);
+    if (knob != nullptr)
+    {
+        m.addItem (5, "Type A Value...");
+        m.addItem (6, "Default Value  (" + p->getText (p->getDefaultValue(), 40) + (p->getLabel().isNotEmpty() ? " " + p->getLabel() : String()) + ")");
+        m.addSeparator();
+    }
     m.addItem (1, "MIDI Learn", true, proc.learnParam.load() == pi);
     if (cc >= 0) m.addItem (2, "Clear MIDI");
     if (proc.learnParam.load() >= 0) m.addItem (3, "Cancel MIDI Learn");
-    m.showMenuAsync (menuAt(), [this, pi, alive = Component::SafePointer<Component> (this)] (int r)
+    m.showMenuAsync (menuAt(), [this, pi, p, kp, alive = Component::SafePointer<Component> (this)] (int r)
     {
         if (alive == nullptr) return;
-        if (r == 1) proc.learnParam = pi;
+        if (r == 5 && kp != nullptr) editValue (*kp);
+        else if (r == 6) { proc.pushUndo (true); p->beginChangeGesture(); p->setValueNotifyingHost (p->getDefaultValue()); p->endChangeGesture(); }
+        else if (r == 1) proc.learnParam = pi;
         else if (r == 2) proc.clearMidiFor (pi);
         else if (r == 3) proc.learnParam = -1;
     });
@@ -1067,6 +1280,7 @@ void LmixEditor::showReleaseMenu()
     PopupMenu m; m.setLookAndFeel (&menuLnf);
     LmixMenu::addHeader (m, fonts, LmixMenu::icoMidi, col::accent, "Release", p->getCurrentValueAsText() + " ms");
     m.addItem (10, "Auto Release (Program Dependent)", true, proc.prm.autoRel->load() > 0.5f);
+    m.addItem (11, "Type A Value...");
     m.addSeparator();
     PopupMenu midi;
     midi.addItem (1, "MIDI Learn: Release" + (proc.ccForParam (pi) >= 0 ? "  (CC " + String (proc.ccForParam (pi)) + ")" : String()), true, proc.learnParam.load() == pi);
@@ -1078,6 +1292,7 @@ void LmixEditor::showReleaseMenu()
     {
         if (alive == nullptr) return;
         if (r == 10) { toggleParam ("autoRel"); proc.presetDirty = true; releaseKnob.repaint(); repaint(); }
+        else if (r == 11) editValue (releaseKnob);
         else if (r == 1) proc.learnParam = pi;
         else if (r == 2) proc.learnParam = pa;
         else if (r == 3) { proc.clearMidiFor (pi); proc.clearMidiFor (pa); }
@@ -1112,7 +1327,11 @@ void LmixEditor::showOsMenu()
     const int cur = (int) proc.prm.os->load();
     const double fs = jmax (1.0, proc.currentRate.load());
     for (int i = 0; i < 6; ++i)
-        m.addItem (100 + i, String (LmixProcessor::osFactor (i)) + "x   (" + String (1000.0 * proc.latencyFor (i) / fs, 1) + " ms)", true, cur == i);
+    {
+        const bool ok = proc.effectiveOs (i) == i;
+        const String nm = i == 0 ? String ("Off") : String (LmixProcessor::osFactor (i)) + "X";
+        m.addItem (100 + i, ok ? nm + "   (" + String (1000.0 * proc.latencyFor (i) / fs, 1) + " ms)" : nm + "   (Not Available At This Sample Rate)", ok, cur == i);
+    }
     m.showMenuAsync (menuAt(), [this, alive = Component::SafePointer<Component> (this)] (int r) { if (alive == nullptr) return; if (r >= 100) { proc.setParam ("os", (float) (r - 100)); proc.presetDirty = true; repaint(); } });
 }
 
@@ -1148,14 +1367,7 @@ void LmixEditor::showTargetMenu()
     {
         if (alive == nullptr) return;
         if (r >= 100 && r < 200) proc.targetIdx = r - 100;
-        else if (r == 200 && meters.integrated > -199)
-        {
-            const auto& tg = LmixProcessor::targets()[(size_t) proc.targetIdx.load()];
-            const float ng = jlimit (-12.0f, 30.0f, proc.prm.gain->load() + (float) (tg.lufs - meters.integrated));
-            proc.setParam ("gain", ng);
-            proc.resetMeters = true;
-            showStatus ("GAIN " + dbStr (ng) + "  (TARGET " + String (tg.lufs, 0) + " LUFS)");
-        }
+        else if (r == 200) matchToTarget();
         else if (r == 201) { proc.resetMeters = true; showStatus ("LOUDNESS RESET"); }
         repaint();
     });
@@ -1172,7 +1384,7 @@ void LmixEditor::showMainMenu()
     pres.addItem (90, "Save Preset...");
     pres.addItem (91, "Load Preset...");
     for (int i = 0; i < lmix::numStyles; ++i) stl.addItem (100 + i, lmix::styleName (i), true, (int) proc.prm.style->load() == i);
-    for (int i = 0; i < 6; ++i) os.addItem (110 + i, String (LmixProcessor::osFactor (i)) + "x", true, (int) proc.prm.os->load() == i);
+    for (int i = 0; i < 6; ++i) os.addItem (110 + i, i == 0 ? String ("Off") : String (LmixProcessor::osFactor (i)) + "X", proc.effectiveOs (i) == i, (int) proc.prm.os->load() == i);
     static const char* dn[3] = { "Off", "16 bit (CD)", "24 bit" };
     for (int i = 0; i < 3; ++i) dith.addItem (120 + i, dn[i], true, (int) proc.prm.dither->load() == i);
     dith.addSeparator();
@@ -1195,6 +1407,11 @@ void LmixEditor::showMainMenu()
     size.addSeparator();
     size.addSubMenu ("Default Size", defSizes);     // taille des nouvelles fenêtres, commune à toutes les instances
     for (int i = 0; i < 4; ++i) gl.addItem (180 + i, String ((i + 1) * 25) + " %", true, proc.glowIdx.load() == i);
+    m.addItem (190, "Undo", proc.canUndo());
+    m.addItem (191, "Redo", proc.canRedo());
+    m.addItem (192, String ("Compare: Switch To ") + (proc.abIndex() == 0 ? "B" : "A"));
+    m.addItem (193, String ("Compare: Copy ") + (proc.abIndex() == 0 ? "A To B" : "B To A"));
+    m.addSeparator();
     m.addSubMenu ("Presets", pres);
     m.addSubMenu ("Style", stl);
     m.addSubMenu ("Oversampling", os);
@@ -1231,6 +1448,10 @@ void LmixEditor::showMainMenu()
         else if (r >= 170 && r < 173) { proc.uiSizeIdx = r - 170; setScaleIndex (r - 170); }
         else if (r >= nhsize::idDefault && r < nhsize::idDefault + 3) { nhsize::setDefaultIndex ("LMix", r - nhsize::idDefault); proc.uiSizeIdx = -1; setScaleIndex (r - nhsize::idDefault); }
         else if (r >= 180 && r < 184) proc.glowIdx = r - 180;
+        else if (r == 190) doUndo();
+        else if (r == 191) doRedo();
+        else if (r == 192) doAB();
+        else if (r == 193) proc.copyToOtherAB();
         repaint(); display.repaint(); meters.repaint();
     });
 }
@@ -1324,6 +1545,7 @@ void LmixEditor::timerCallback()
     }
     if (proc.glowIdx.load() != lastGlow) { lastGlow = proc.glowIdx.load(); facade = true; }
     if (proc.latencyNow.load() != lastLatency) { lastLatency = proc.latencyNow.load(); facade = true; }
+    { const int ur = (proc.canUndo() ? 1 : 0) | (proc.canRedo() ? 2 : 0) | (proc.abIndex() << 2); if (ur != lastUr) { lastUr = ur; askRepaint (undoRect().getUnion (abRect (1)).expanded (4).toNearestInt()); } }
     if (facade) askRepaint (getLocalBounds());
 
     // MIDI Learn
