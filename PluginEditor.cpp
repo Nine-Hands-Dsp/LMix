@@ -1225,7 +1225,8 @@ void LmixEditor::editValue (Knob& k)
     te.setBounds (Rectangle<float> (76.0f * s, 20.0f * s).withCentre ({ c.getCentreX(), c.getY() + k.centre().y }).toNearestInt());
     te.grabKeyboardFocus();
     auto* prm = k.param;
-    auto close = [this] { MessageManager::callAsync ([sp = Component::SafePointer<LmixEditor> (this)] { if (sp != nullptr) sp->valueEd.reset(); }); };
+    Component::SafePointer<LmixEditor> self (this);
+    auto close = [self] { MessageManager::callAsync ([self] { if (self != nullptr) self->valueEd.reset(); }); };
     te.onReturnKey = [this, prm, close]
     {
         const auto txt = valueEd->getText().trim().retainCharacters ("0123456789.,-+");
