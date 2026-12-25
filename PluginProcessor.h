@@ -72,7 +72,7 @@ public:
     std::atomic<int> latencyNow { 0 };
 
     //------------------------------------------------------------------ réglages de l'interface (enregistrés avec le projet)
-    NineHandsSize::OwnSize ownSize;          // taille choisie pour cette fenêtre, enregistrée avec le projet
+    NineHandsSize::OwnSize ownSize;          // taille choisie pour cette fenêtre, le temps de la session
     std::atomic<int> glowIdx { 2 };          // 25 / 50 / 75 / 100 %
     std::atomic<int> historyIdx { 1 };       // 3 / 6 / 12 s
     std::atomic<int> targetIdx { 0 };        // cible de sonie
