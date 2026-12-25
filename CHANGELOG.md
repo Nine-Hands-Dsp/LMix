@@ -1,5 +1,13 @@
 # LMix - historique des modifications
 
+## 1.1.6 (25 déc. 2026)
+- Barre de presets : les flèches ◀ ▶ restent toujours affichées, même pendant un réglage, et un clic agit aussi à ce moment-là.
+- Le menu des presets s'ouvre centré sur la barre.
+- L'écran des presets n'est plus jamais vide.
+- Taille par défaut de la fenêtre : elle est gardée dans tous les cas (projet rouvert, chaîne ou preset rappelé), et les fenêtres déjà ouvertes la suivent.
+- Potards toujours nets en rotation (plus de flou).
+- Menus communs avec une majuscule à chaque mot.
+
 ## 1.1.5 (20 déc. 2026)
 - Nom de fabricant « Nine Hands DSP » au lieu de « NINE HANDS | DSP » : REAPER range désormais le plugin dans le dossier « Nine Hands DSP » (il coupait l'ancien nom au « | » et affichait « NINE HANDS »). Les projets existants retrouvent le plugin normalement.
 

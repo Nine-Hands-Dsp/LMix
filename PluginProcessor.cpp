@@ -460,6 +460,7 @@ void LmixProcessor::loadFactoryPreset (int index)
     currentPreset = index;
     presetName = fp.name;
     presetDirty = false;
+    ++presetSerial;
 }
 
 ValueTree LmixProcessor::savePresetTree() const
@@ -481,13 +482,14 @@ void LmixProcessor::loadPresetTree (const ValueTree& t, const String& name)
     presetName = name;
     currentPreset = -1;
     presetDirty = false;
+    ++presetSerial;
 }
 
 //==============================================================================
 void LmixProcessor::getStateInformation (MemoryBlock& dest)
 {
     auto state = apvts.copyState();
-    state.setProperty ("uiSize", uiSizeIdx.load(), nullptr);
+    state.removeProperty ("uiSize", nullptr);
     state.setProperty ("glow", glowIdx.load(), nullptr);
     state.setProperty ("history", historyIdx.load(), nullptr);
     state.setProperty ("target", targetIdx.load(), nullptr);
@@ -510,14 +512,13 @@ void LmixProcessor::setStateInformation (const void* data, int size)
         auto t = ValueTree::fromXml (*xml);
         if (! t.isValid()) return;
         apvts.replaceState (t);
-        uiSizeIdx    = (int) t.getProperty ("uiSize", -1);
-        uiSizeIdx = -1;   // NINEHANDS_SIZE_SESSION : la fenetre rouvre a la taille par defaut du plugin (taille de l'instance gardee pendant la session seulement)
         glowIdx      = (int) t.getProperty ("glow", 2);
         historyIdx   = jlimit (0, 2, (int) t.getProperty ("history", 1));
         targetIdx    = jlimit (0, (int) targets().size() - 1, (int) t.getProperty ("target", 0));
         currentPreset = (int) t.getProperty ("preset", 0);
         presetName   = t.getProperty ("presetName", "Default").toString();
         presetDirty  = (bool) t.getProperty ("presetDirty", false);
+        ++presetSerial;
         for (auto& x : ccMap) x = -1;
         for (auto& e : StringArray::fromTokens (t.getProperty ("midiMap").toString(), ";", ""))
         {

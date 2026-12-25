@@ -74,6 +74,7 @@ public:
     std::atomic<int> targetIdx { 0 };        // cible de sonie
     std::atomic<int> currentPreset { 0 };
     std::atomic<bool> presetDirty { false };
+    std::atomic<int> presetSerial { 0 };     // +1 à chaque preset chargé : son nom tout de suite, ni ligne d'état ni étoile
     juce::String presetName { "Default" };
 
     struct Target { const char* name; const char* shortName; float lufs; float tp; };

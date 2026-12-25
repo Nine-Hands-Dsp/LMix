@@ -6,7 +6,7 @@ if(APPLE)
   set(CMAKE_OSX_DEPLOYMENT_TARGET "10.13" CACHE STRING "" FORCE)
 endif()
 
-project(LMix VERSION 1.1.5)
+project(LMix VERSION 1.1.6)
 
 # JUCE 8.0.15 : dossier JUCE fourni à côté de ce fichier (compilation locale, sans Internet),
 # sinon téléchargement automatique depuis GitHub

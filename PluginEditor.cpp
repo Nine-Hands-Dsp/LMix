@@ -1,5 +1,4 @@
 #include "PluginEditor.h"
-#include "NineHandsDefaultSize.h"
 #include "NineHandsStatusText.h"
 #include "BinaryData.h"
 
@@ -144,13 +143,7 @@ void Knob::tick()
 {
     if (std::abs (norm - lastNorm) > 1.0e-6f) { if (lastNorm >= 0.0f) touchPill(); lastNorm = norm; }
     shownAngle = angleOf (norm);
-    const float step = MathConstants<float>::twoPi / 40.0f;
-    const float t = std::abs (shownAngle - prevAngle) / step;
-    if (std::abs (shownAngle - prevAngle) > 1.0e-5f) blurDir = shownAngle > prevAngle ? -1.0f : 1.0f;
-    prevAngle = shownAngle;
-    const float lvl = jlimit (0.0f, 1.6f, (t - 0.15f) / 0.6f);
-    const float nb = lvl > blur ? lvl : blur * 0.6f;
-    if (std::abs (nb - blur) > 0.002f) { blur = nb < 0.01f ? 0.0f : nb; repaint(); }
+    if (std::abs (shownAngle - prevAngle) > 1.0e-5f) { prevAngle = shownAngle; repaint(); }       // toujours net : aucun flou de mouvement
     // face d'alu anodisé précalculée à la résolution physique de l'écran (jamais dans paint)
     const int px = jmax (8, (int) std::ceil (2.0f * nhrack::faceRadius (ringRadius()) * Component::getApproximateScaleFactorForComponent (this)));
     if (px != facePx) { facePx = px; face = nhrack::makeAnodisedFace (px); repaint(); }
@@ -163,7 +156,7 @@ void Knob::paint (Graphics& g)
     nhrack::Look k;
     k.c = centre(); k.ring = ringRadius(); k.angle = shownAngle;
     k.a0 = angleOf (0.0f); k.a1 = angleOf (1.0f); k.from = bipolar ? 0.0f : k.a0;
-    k.s = s; k.glow = ed.glow(); k.alpha = en ? 1.0f : 0.35f; k.blur = blur; k.blurDir = blurDir;
+    k.s = s; k.glow = ed.glow(); k.alpha = en ? 1.0f : 0.35f;
     k.colour = colour; k.face = &face;
     nhrack::paintKnob (g, k);
     // nom sous le potard (la valeur est dans la pastille au bout de l'anneau)
@@ -752,7 +745,7 @@ LmixEditor::LmixEditor (LmixProcessor& p)
     startTimerHz (30);
 }
 
-LmixEditor::~LmixEditor() { stopTimer(); hostLock.detach(); }
+LmixEditor::~LmixEditor() { PopupMenu::dismissAllActiveMenus(); stopTimer(); hostLock.detach(); }
 
 Font LmixEditor::font (int w, float h) const
 {
@@ -760,10 +753,16 @@ Font LmixEditor::font (int w, float h) const
     return fnt (w == 0 ? fonts.reg : w == 1 ? fonts.med : fonts.bold, h);
 }
 
-void LmixEditor::setScaleIndex (int idx)
+int LmixEditor::scaleWidth (int idx)
 {
     static const int ws[3] = { kW, 1200, 1600 };
-    setSize (ws[jlimit (0, 2, idx)], ws[jlimit (0, 2, idx)] * kH / kW);
+    return ws[jlimit (0, 2, idx)];
+}
+
+void LmixEditor::setScaleIndex (int idx)
+{
+    const int w = scaleWidth (idx);
+    setSize (w, w * kH / kW);
 }
 
 void LmixEditor::resized()
@@ -833,28 +832,27 @@ void LmixEditor::paint (Graphics& g)
         g.fillRoundedRectangle (p, p.getHeight() * 0.5f);
         g.setColour (col::pillBorder);
         g.drawRoundedRectangle (p.reduced (0.5f), p.getHeight() * 0.5f, 1.0f);
-        const float a = 1.0f - statusAlpha;
         g.setFont (font (1, 12.0f * s));
-        if (a > 0.01f)
+        for (int side = 0; side < 2; ++side)
         {
-            g.setColour (col::text.withAlpha (a));
-            g.drawFittedText (proc.presetName + (proc.presetDirty.load() ? " *" : ""), p.reduced (p.getHeight() * 0.95f, 0).toNearestInt(), Justification::centred, 1, 0.8f);
-            for (int side = 0; side < 2; ++side)
-            {
-                const auto r = side == 0 ? pillPrev() : pillNext();
-                const bool hl = hoverZone == (side == 0 ? 1 : 2);
-                Path t;
-                const float cx = r.getCentreX() + (side == 0 ? 2.0f : -2.0f) * s, cy = r.getCentreY(), h = 5.5f * 0.548f * s * 1.75f;
-                if (side == 0) t.addTriangle (cx + h * 0.6f, cy - h, cx + h * 0.6f, cy + h, cx - h * 0.8f, cy);
-                else           t.addTriangle (cx - h * 0.6f, cy - h, cx - h * 0.6f, cy + h, cx + h * 0.8f, cy);
-                g.setColour ((hl ? Colours::white : col::text.withAlpha (0.6f)).withMultipliedAlpha (a));
-                g.fillPath (t);
-            }
+            const auto r = side == 0 ? pillPrev() : pillNext();
+            const bool hl = hoverZone == (side == 0 ? 1 : 2);
+            Path t;
+            const float cx = r.getCentreX() + (side == 0 ? 2.0f : -2.0f) * s, cy = r.getCentreY(), h = 5.5f * 0.548f * s * 1.75f;
+            if (side == 0) t.addTriangle (cx + h * 0.6f, cy - h, cx + h * 0.6f, cy + h, cx - h * 0.8f, cy);
+            else           t.addTriangle (cx - h * 0.6f, cy - h, cx - h * 0.6f, cy + h, cx + h * 0.8f, cy);
+            g.setColour (hl ? Colours::white : col::text.withAlpha (0.6f));
+            g.fillPath (t);
         }
-        if (statusAlpha > 0.01f)
+        if (statusAlpha > 0.0f)                                // la ligne d'état remplace le nom entre les flèches, toujours affichées
         {
-            g.setColour (col::accentHi.withAlpha (statusAlpha));
-            nhstatus::draw (g, status, p.reduced (p.getHeight() * 0.5f, 0), Justification::centred);   // chiffres à chasse fixe
+            g.setColour (col::accentHi);
+            nhstatus::draw (g, status, p.reduced (p.getHeight() * 0.95f, 0), Justification::centred);   // chiffres à chasse fixe
+        }
+        else
+        {
+            g.setColour (col::text);
+            g.drawFittedText (proc.presetName + (proc.presetDirty.load() ? " *" : ""), p.reduced (p.getHeight() * 0.95f, 0).toNearestInt(), Justification::centred, 1, 0.8f);
         }
     }
 
@@ -954,7 +952,7 @@ void LmixEditor::mouseDown (const MouseEvent& e)
     }
     if (pill().contains (p))
     {
-        if (statusAlpha > 0.05f) { statusTime = -10.0; return; }
+        statusTime = -10.0;                                    // la ligne d'état ne bloque pas les clics
         if (pillPrev().contains (p)) prevNextPreset (-1);
         else if (pillNext().contains (p)) prevNextPreset (1);
         else
@@ -965,10 +963,11 @@ void LmixEditor::mouseDown (const MouseEvent& e)
             for (int i = 0; i < (int) fp.size(); ++i)
                 m.addItem (i + 1, fp[(size_t) i].name, true, proc.currentPreset.load() == i && ! proc.presetDirty.load());
             m.addSeparator();
-            m.addItem (900, "Save preset...");
-            m.addItem (901, "Load preset...");
-            m.showMenuAsync (PopupMenu::Options().withTargetScreenArea (localAreaToGlobal (pill().toNearestInt())), [this] (int r)
+            m.addItem (900, "Save Preset...");
+            m.addItem (901, "Load Preset...");
+            m.showMenuAsync (NineHandsWindow::centredOn (m, menuLnf, localAreaToGlobal (pill().toNearestInt())), [this, alive = Component::SafePointer<Component> (this)] (int r)
             {
+                if (alive == nullptr) return;
                 if (r >= 1 && r < 900) proc.loadFactoryPreset (r - 1);
                 else if (r == 900) savePreset();
                 else if (r == 901) loadPreset();
@@ -1015,7 +1014,7 @@ void LmixEditor::savePreset()
     {
         auto f = fc.getResult();
         if (f == File()) return;
-        f = f.withFileExtension ("lmix");
+        f = NineHandsSettings::withExtension (f, "lmix");
         if (auto xml = proc.savePresetTree().createXml()) xml->writeTo (f);
         proc.presetName = f.getFileNameWithoutExtension();
         proc.presetDirty = false; proc.currentPreset = -1;
@@ -1051,9 +1050,10 @@ void LmixEditor::showParamMidiMenu (RangedAudioParameter* p, const String& title
     LmixMenu::addHeader (m, fonts, LmixMenu::icoMidi, col::accent, title, cc >= 0 ? "MIDI CC " + String (cc) : String ("No MIDI CC"));
     m.addItem (1, "MIDI Learn", true, proc.learnParam.load() == pi);
     if (cc >= 0) m.addItem (2, "Clear MIDI");
-    if (proc.learnParam.load() >= 0) m.addItem (3, "Cancel MIDI learn");
-    m.showMenuAsync (menuAt(), [this, pi] (int r)
+    if (proc.learnParam.load() >= 0) m.addItem (3, "Cancel MIDI Learn");
+    m.showMenuAsync (menuAt(), [this, pi, alive = Component::SafePointer<Component> (this)] (int r)
     {
+        if (alive == nullptr) return;
         if (r == 1) proc.learnParam = pi;
         else if (r == 2) proc.clearMidiFor (pi);
         else if (r == 3) proc.learnParam = -1;
@@ -1066,16 +1066,17 @@ void LmixEditor::showReleaseMenu()
     const int pi = proc.paramIndexOf ("release"), pa = proc.paramIndexOf ("autoRel");
     PopupMenu m; m.setLookAndFeel (&menuLnf);
     LmixMenu::addHeader (m, fonts, LmixMenu::icoMidi, col::accent, "Release", p->getCurrentValueAsText() + " ms");
-    m.addItem (10, "Auto release (program dependent)", true, proc.prm.autoRel->load() > 0.5f);
+    m.addItem (10, "Auto Release (Program Dependent)", true, proc.prm.autoRel->load() > 0.5f);
     m.addSeparator();
     PopupMenu midi;
     midi.addItem (1, "MIDI Learn: Release" + (proc.ccForParam (pi) >= 0 ? "  (CC " + String (proc.ccForParam (pi)) + ")" : String()), true, proc.learnParam.load() == pi);
-    midi.addItem (2, "MIDI Learn: Auto release" + (proc.ccForParam (pa) >= 0 ? "  (CC " + String (proc.ccForParam (pa)) + ")" : String()), true, proc.learnParam.load() == pa);
+    midi.addItem (2, "MIDI Learn: Auto Release" + (proc.ccForParam (pa) >= 0 ? "  (CC " + String (proc.ccForParam (pa)) + ")" : String()), true, proc.learnParam.load() == pa);
     if (proc.ccForParam (pi) >= 0 || proc.ccForParam (pa) >= 0) midi.addItem (3, "Clear MIDI");
-    if (proc.learnParam.load() >= 0) midi.addItem (4, "Cancel MIDI learn");
+    if (proc.learnParam.load() >= 0) midi.addItem (4, "Cancel MIDI Learn");
     m.addSubMenu ("MIDI", midi);
-    m.showMenuAsync (menuAt(), [this, pi, pa] (int r)
+    m.showMenuAsync (menuAt(), [this, pi, pa, alive = Component::SafePointer<Component> (this)] (int r)
     {
+        if (alive == nullptr) return;
         if (r == 10) { toggleParam ("autoRel"); proc.presetDirty = true; releaseKnob.repaint(); repaint(); }
         else if (r == 1) proc.learnParam = pi;
         else if (r == 2) proc.learnParam = pa;
@@ -1095,8 +1096,9 @@ void LmixEditor::showStyleMenu()
     midi.addItem (1, "MIDI Learn" + (proc.ccForParam (pi) >= 0 ? "  (CC " + String (proc.ccForParam (pi)) + ")" : String()), true, proc.learnParam.load() == pi);
     if (proc.ccForParam (pi) >= 0) midi.addItem (2, "Clear MIDI");
     m.addSubMenu ("MIDI", midi);
-    m.showMenuAsync (menuAt(), [this, pi] (int r)
+    m.showMenuAsync (menuAt(), [this, pi, alive = Component::SafePointer<Component> (this)] (int r)
     {
+        if (alive == nullptr) return;
         if (r >= 100) { proc.setParam ("style", (float) (r - 100)); proc.presetDirty = true; repaint(); }
         else if (r == 1) proc.learnParam = pi;
         else if (r == 2) proc.clearMidiFor (pi);
@@ -1111,7 +1113,7 @@ void LmixEditor::showOsMenu()
     const double fs = jmax (1.0, proc.currentRate.load());
     for (int i = 0; i < 6; ++i)
         m.addItem (100 + i, String (LmixProcessor::osFactor (i)) + "x   (" + String (1000.0 * proc.latencyFor (i) / fs, 1) + " ms)", true, cur == i);
-    m.showMenuAsync (menuAt(), [this] (int r) { if (r >= 100) { proc.setParam ("os", (float) (r - 100)); proc.presetDirty = true; repaint(); } });
+    m.showMenuAsync (menuAt(), [this, alive = Component::SafePointer<Component> (this)] (int r) { if (alive == nullptr) return; if (r >= 100) { proc.setParam ("os", (float) (r - 100)); proc.presetDirty = true; repaint(); } });
 }
 
 void LmixEditor::showDitherMenu()
@@ -1120,12 +1122,13 @@ void LmixEditor::showDitherMenu()
     LmixMenu::addHeader (m, fonts, LmixMenu::icoRange, col::accent, "Dither", "TPDF, last stage");
     const int cur = (int) proc.prm.dither->load();
     m.addItem (100, "Off", true, cur == 0);
-    m.addItem (101, "16 bit (CD)", true, cur == 1);
-    m.addItem (102, "24 bit", true, cur == 2);
+    m.addItem (101, "16 Bit (CD)", true, cur == 1);
+    m.addItem (102, "24 Bit", true, cur == 2);
     m.addSeparator();
-    m.addItem (110, "Noise shaping", true, proc.prm.shaping->load() > 0.5f);
-    m.showMenuAsync (menuAt(), [this] (int r)
+    m.addItem (110, "Noise Shaping", true, proc.prm.shaping->load() > 0.5f);
+    m.showMenuAsync (menuAt(), [this, alive = Component::SafePointer<Component> (this)] (int r)
     {
+        if (alive == nullptr) return;
         if (r >= 100 && r < 103) proc.setParam ("dither", (float) (r - 100));
         else if (r == 110) toggleParam ("shaping");
         repaint();
@@ -1135,14 +1138,15 @@ void LmixEditor::showDitherMenu()
 void LmixEditor::showTargetMenu()
 {
     PopupMenu m; m.setLookAndFeel (&menuLnf);
-    LmixMenu::addHeader (m, fonts, LmixMenu::icoAnalyzer, col::accent, "Loudness target", "Integrated " + (meters.integrated > -199 ? String (meters.integrated, 1) + " LUFS" : String ("not measured yet")));
+    LmixMenu::addHeader (m, fonts, LmixMenu::icoAnalyzer, col::accent, "Loudness Target", "Integrated " + (meters.integrated > -199 ? String (meters.integrated, 1) + " LUFS" : String ("not measured yet")));
     const auto& t = LmixProcessor::targets();
     for (int i = 0; i < (int) t.size(); ++i) m.addItem (100 + i, t[(size_t) i].name, true, proc.targetIdx.load() == i);
     m.addSeparator();
-    m.addItem (200, "Match gain to target", meters.integrated > -199);
-    m.addItem (201, "Reset loudness meters");
-    m.showMenuAsync (menuAt(), [this] (int r)
+    m.addItem (200, "Match Gain To Target", meters.integrated > -199);
+    m.addItem (201, "Reset Loudness Meters");
+    m.showMenuAsync (menuAt(), [this, alive = Component::SafePointer<Component> (this)] (int r)
     {
+        if (alive == nullptr) return;
         if (r >= 100 && r < 200) proc.targetIdx = r - 100;
         else if (r == 200 && meters.integrated > -199)
         {
@@ -1160,54 +1164,55 @@ void LmixEditor::showTargetMenu()
 void LmixEditor::showMainMenu()
 {
     PopupMenu m; m.setLookAndFeel (&menuLnf);
-    LmixMenu::addHeader (m, fonts, LmixMenu::icoAnalyzer, col::accent, "LMix", "Mastering limiter");
+    LmixMenu::addHeader (m, fonts, LmixMenu::icoAnalyzer, col::accent, "LMix", "Mastering Limiter");
     PopupMenu pres, stl, os, dith, tgt, hist, midi, size, gl;
     const auto& fp = LmixProcessor::factoryPresets();
     for (int i = 0; i < (int) fp.size(); ++i) pres.addItem (1 + i, fp[(size_t) i].name, true, proc.currentPreset.load() == i && ! proc.presetDirty.load());
     pres.addSeparator();
-    pres.addItem (90, "Save preset...");
-    pres.addItem (91, "Load preset...");
+    pres.addItem (90, "Save Preset...");
+    pres.addItem (91, "Load Preset...");
     for (int i = 0; i < lmix::numStyles; ++i) stl.addItem (100 + i, lmix::styleName (i), true, (int) proc.prm.style->load() == i);
     for (int i = 0; i < 6; ++i) os.addItem (110 + i, String (LmixProcessor::osFactor (i)) + "x", true, (int) proc.prm.os->load() == i);
     static const char* dn[3] = { "Off", "16 bit (CD)", "24 bit" };
     for (int i = 0; i < 3; ++i) dith.addItem (120 + i, dn[i], true, (int) proc.prm.dither->load() == i);
     dith.addSeparator();
-    dith.addItem (123, "Noise shaping", true, proc.prm.shaping->load() > 0.5f);
+    dith.addItem (123, "Noise Shaping", true, proc.prm.shaping->load() > 0.5f);
     const auto& t = LmixProcessor::targets();
     for (int i = 0; i < (int) t.size(); ++i) tgt.addItem (130 + i, t[(size_t) i].name, true, proc.targetIdx.load() == i);
-    for (int i = 0; i < 3; ++i) hist.addItem (150 + i, String (i == 0 ? 3 : i == 1 ? 6 : 12) + " seconds", true, proc.historyIdx.load() == i);
+    for (int i = 0; i < 3; ++i) hist.addItem (150 + i, String (i == 0 ? 3 : i == 1 ? 6 : 12) + " Seconds", true, proc.historyIdx.load() == i);
     midi.addItem (160, "Right-click a knob or button to learn", false, false);
-    if (proc.learnParam.load() >= 0) midi.addItem (161, "Cancel MIDI learn");
-    midi.addItem (162, "Clear all MIDI");
+    if (proc.learnParam.load() >= 0) midi.addItem (161, "Cancel MIDI Learn");
+    midi.addItem (162, "Clear All MIDI");
     static const char* sz[3] = { "60 %", "75 %", "100 %" };
     const int defSz = nhsize::defaultIndex ("LMix", 3);
     const int cur = nhsize::openIndex ("LMix", proc.uiSizeIdx.load(), 3);
     PopupMenu defSizes;
     for (int i = 0; i < 3; ++i)
     {
-        size.addItem (170 + i, String (sz[i]) + (i == defSz ? "  (default)" : ""), true, cur == i);
+        size.addItem (170 + i, String (sz[i]) + (i == defSz ? "  (Default)" : ""), true, cur == i);
         defSizes.addItem (nhsize::idDefault + i, sz[i], true, i == defSz);
     }
     size.addSeparator();
-    size.addSubMenu ("Default size", defSizes);     // taille des nouvelles fenêtres, commune à toutes les instances
+    size.addSubMenu ("Default Size", defSizes);     // taille des nouvelles fenêtres, commune à toutes les instances
     for (int i = 0; i < 4; ++i) gl.addItem (180 + i, String ((i + 1) * 25) + " %", true, proc.glowIdx.load() == i);
     m.addSubMenu ("Presets", pres);
     m.addSubMenu ("Style", stl);
     m.addSubMenu ("Oversampling", os);
-    m.addItem (140, "True peak limiting", true, proc.prm.truePeak->load() > 0.5f);
+    m.addItem (140, "True Peak Limiting", true, proc.prm.truePeak->load() > 0.5f);
     m.addItem (141, "Multiband", true, proc.prm.mb->load() > 0.5f);
-    m.addItem (142, "DC offset filter", true, proc.prm.dc->load() > 0.5f);
+    m.addItem (142, "DC Offset Filter", true, proc.prm.dc->load() > 0.5f);
     m.addSubMenu ("Dither", dith);
     m.addSeparator();
-    m.addSubMenu ("Loudness target", tgt);
-    m.addItem (143, "Reset loudness meters");
-    m.addSubMenu ("History length", hist);
+    m.addSubMenu ("Loudness Target", tgt);
+    m.addItem (143, "Reset Loudness Meters");
+    m.addSubMenu ("History Length", hist);
     m.addSeparator();
     m.addSubMenu ("MIDI", midi);
-    m.addSubMenu ("Plugin size", size);
-    m.addSubMenu ("Glow intensity", gl);
-    m.showMenuAsync (menuAt(), [this] (int r)
+    m.addSubMenu ("Plugin Size", size);
+    m.addSubMenu ("Glow Intensity", gl);
+    m.showMenuAsync (menuAt(), [this, alive = Component::SafePointer<Component> (this)] (int r)
     {
+        if (alive == nullptr) return;
         if (r >= 1 && r < 90) proc.loadFactoryPreset (r - 1);
         else if (r == 90) savePreset();
         else if (r == 91) loadPreset();
@@ -1278,6 +1283,7 @@ void LmixEditor::timerCallback()
 {
     const double t = nowS();
     if ((void*) getPeer() != lastPeer || t - lastRendererCheck > 1.0) { useSoftwareRenderer(); trackHostWindow(); }
+    sizeKeeper.tick (*this, getWidth(), [this] { return scaleWidth (nhsize::openIndex ("LMix", proc.uiSizeIdx.load(), 3)); }, [this] (int) { setScaleIndex (nhsize::openIndex ("LMix", proc.uiSizeIdx.load(), 3)); });
     if (pendingSince > 0.0 && t - pendingSince > 1.5 && isShowing())                 // chien de garde
     {
         lastPeer = nullptr; useSoftwareRenderer(); repaint(); pendingSince = 0.0;
@@ -1287,6 +1293,7 @@ void LmixEditor::timerCallback()
     auto& params = proc.getParameters();
     bool facade = false;
     const String nhStatus0 = status; const double nhStatusT0 = statusTime; const bool nhDirty0 = proc.presetDirty.load(); int nhChanged = 0;
+    const int serial = proc.presetSerial.load(); const bool presetLoaded = serial != lastPresetSerial; lastPresetSerial = serial;
     for (int i = 0; i < params.size() && i < (int) lastVals.size(); ++i)
     {
         const float v = params[i]->getValue();
@@ -1309,7 +1316,7 @@ void LmixEditor::timerCallback()
             if (id == "autoRel") releaseKnob.repaint();
         }
     }
-    if (nhChanged > 2)   // changement de preset (flèches, menu, A / B, MIDI) : le nom du preset, pas un réglage, ni étoile « modifié »
+    if (nhChanged > 2 || presetLoaded)   // changement de preset (flèches, menu, A / B, MIDI) : le nom du preset, pas un réglage, ni étoile « modifié »
     {
         proc.presetDirty = nhDirty0;
         if (nowS () - nhStatusT0 < 0.15) { status = nhStatus0; statusTime = nhStatusT0; }   // message voulu juste avant (A / B…)
@@ -1330,8 +1337,7 @@ void LmixEditor::timerCallback()
     }
 
     // fondus : ligne d'état et interrupteur
-    const float target = (t - statusTime < 2.5) ? 1.0f : 0.0f;
-    const float na = target > statusAlpha ? jmin (target, statusAlpha + 0.28f) : jmax (target, statusAlpha - 0.11f);   // immobile une fois arrivé (sinon 100 / 89 % à chaque image = scintillement)
+    const float na = t - statusTime < 2.5 && status.isNotEmpty() ? 1.0f : 0.0f;       // ligne d'état sans fondu ; ensuite le nom revient, jamais d'écran vide
     if (std::abs (na - statusAlpha) > 0.001f || (na > 0.0f && status != lastStatusDrawn)) { statusAlpha = na; lastStatusDrawn = status; askRepaint (pill().expanded (4).toNearestInt()); }
     const bool pw = proc.prm.power->load() > 0.5f;
     const float pg = pw ? jmin (1.0f, powerGlow + 0.45f) : jmax (0.0f, powerGlow - 0.28f);
